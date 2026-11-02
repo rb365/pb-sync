@@ -1,0 +1,21 @@
+Relay's own code is MIT. See LICENSE.
+
+The sync protocol this server speaks is the Zero sync protocol from
+Rocicorp Zero, published as @rocicorp/zero 1.11.3 (git tag zero/v1.11.3,
+commit e91e55f05b7a2c631f77238e1dd6fadf1029a538). That project is Apache-2.0.
+This repository does not vendor the Zero source tree. The Go server is a
+port of the protocol as implemented in that release's compiled JavaScript
+(zero-client, zero-protocol, and the portions of zero-cache that define
+poke framing, cookies, and mutation ordering).
+
+Copyright 2024 Rocicorp, Inc.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use the upstream Zero materials except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+The @rocicorp/zero package installed under web/node_modules is upstream
+software and stays under its own license. It is not copied into the Go binary
+except as the bundled client application produced by the Vite build.

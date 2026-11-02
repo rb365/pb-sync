@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+
+@font-face {
+  font-family: Fraunces;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/fraunces/files/fraunces-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: Fraunces;
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("@fontsource/fraunces/files/fraunces-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: Figtree;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/figtree/files/figtree-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: Figtree;
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("@fontsource/figtree/files/figtree-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: Figtree;
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("@fontsource/figtree/files/figtree-latin-600-normal.woff2") format("woff2");
+}
+
+@theme {
+  --font-display: "Fraunces", "Iowan Old Style", Palatino, serif;
+  --font-sans: "Figtree", "Avenir Next", "Segoe UI", sans-serif;
+  --color-paper: #f3ecdf;
+  --color-paper-deep: #e6dcc8;
+  --color-ink: #221c16;
+  --color-ink-soft: #5e554b;
+  --color-line: #d9cdb8;
+  --color-copper: #b85a32;
+  --color-copper-deep: #8c3e1e;
+  --color-moss: #2f6b45;
+  --color-moss-soft: #e4f0e4;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
