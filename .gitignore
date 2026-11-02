@@ -1,0 +1,9 @@
+/jazzpb
+/pb_data/
+/agent-tools/
+/web/node_modules/
+/bench/out/
+/sync-db/
+*.db
+*.db-shm
+*.db-wal

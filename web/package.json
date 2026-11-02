@@ -1,0 +1,27 @@
+{
+  "name": "wharf",
+  "version": "1.0.0",
+  "description": "Wharf chat demo on jazz-tools 0.20.19",
+  "private": true,
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 43118",
+    "build": "vite build",
+    "e2e": "node e2e/two-clients.mjs"
+  },
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "jazz-tools": "0.20.19",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "jazz-run": "0.20.19",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.1",
+    "ws": "^8.18.3"
+  }
+}

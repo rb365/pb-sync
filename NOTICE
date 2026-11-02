@@ -1,0 +1,14 @@
+Wharf / jazzpb
+
+This project reimplements the Jazz cojson sync server in Go. It does not
+vendor Jazz source. The protocol behavior follows cojson 0.20.19
+(gitHead 33c27053293b4801b968c61d5c4c989f93a67d13), published by
+garden-co under the MIT License:
+
+  https://github.com/garden-co/jazz
+
+The demo and tests use the stock packages jazz-tools, cojson,
+cojson-transport-ws, and jazz-run at version 0.20.19, also MIT, installed
+from npm and not copied into this repository.
+
+Our code is MIT. See LICENSE.
