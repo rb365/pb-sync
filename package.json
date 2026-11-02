@@ -1,0 +1,25 @@
+{
+  "name": "instant-pb",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --config examples/chat/vite.config.ts",
+    "e2e": "tsx --import ./e2e/preload.ts e2e/run.ts"
+  },
+  "dependencies": {
+    "eventsource": "^4.0.0",
+    "mutative": "^1.0.10",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "uuid": "^11.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "fake-indexeddb": "^6.0.1",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2"
+  }
+}

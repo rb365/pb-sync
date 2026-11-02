@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "useDefineForClassFields": true,
+    "baseUrl": ".",
+    "types": ["vite/client"],
+    "paths": {
+      "@instantdb/core": ["./third_party/instant/client/packages/core/src/index.ts"],
+      "@instantdb/react": ["./third_party/instant/client/packages/react/src/index.ts"],
+      "@instantdb/react-common": ["./third_party/instant/client/packages/react-common/src/index.ts"],
+      "@instantdb/version": ["./third_party/instant/client/packages/version/src/index.ts"],
+      "@instantdb/admin": ["./third_party/instant/client/packages/admin/src/index.ts"]
+    }
+  },
+  "include": ["examples", "e2e", "examples/chat/vite.config.ts"]
+}
