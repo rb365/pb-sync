@@ -1,0 +1,17 @@
+pocket-ddp is MIT licensed. See LICENSE.
+
+This project links to or runs alongside permissively licensed upstream work.
+Those projects remain under their own licenses; we do not relicense them.
+
+- PocketBase — MIT — https://github.com/pocketbase/pocketbase
+- Meteor DDP specification — the protocol this server speaks, documented at
+  https://github.com/meteor/meteor/blob/devel/packages/ddp/DDP.md
+  (Meteor is MIT licensed.)
+- simpleddp and simpleddp-core — MIT — https://github.com/Gregivy/simpleddp
+  The demo and the Node tests use the stock simpleddp client, unmodified.
+- ejson — MIT — https://github.com/primus/ejson
+  simpleddp uses this on the wire. The Go server implements the same
+  $date / $binary / $escape subset itself and does not vendor that package.
+- coder/websocket — BSD-2-Clause — https://github.com/coder/websocket
+
+No upstream source is copied into this repository.

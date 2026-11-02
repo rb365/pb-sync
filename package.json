@@ -1,0 +1,13 @@
+{
+  "name": "pocket-ddp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e": "node --test e2e/two-clients.mjs",
+    "bench": "node bench/run.mjs"
+  },
+  "dependencies": {
+    "simpleddp": "^2.2.4",
+    "ws": "^8.18.3"
+  }
+}
