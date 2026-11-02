@@ -1,0 +1,7 @@
+node_modules/
+pb_data/
+/pbchat
+*.log
+agent-tools/
+web/tsconfig.tsbuildinfo
+.DS_Store

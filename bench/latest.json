@@ -1,0 +1,45 @@
+{
+  "binaryBytes": 25682104,
+  "coldStartMs": [
+    107.20990700000002,
+    84.60468800000001,
+    83.46900599999998,
+    84.28739000000002,
+    82.59032400000001
+  ],
+  "idleRssKB": 34848,
+  "idleHwmKB": 34848,
+  "latency": {
+    "n": 200,
+    "p50": 3.684777999999824,
+    "p95": 5.803617000000486,
+    "min": 2.007154999999784,
+    "max": 10.171382999999878
+  },
+  "burst": {
+    "messages": 1000,
+    "e2eMs": 1746.0474079999995,
+    "queueMs": 1641.0236839999998,
+    "perSec": 572.7221353888922
+  },
+  "catchUp": {
+    "messages": 500,
+    "ms": 24.93573800000013
+  },
+  "rssAfterWorkKB": 34276,
+  "initialLoad": {
+    "seeded": 5000,
+    "received": 120,
+    "ms": 9.071911,
+    "firstPullBytes": 24506,
+    "newestID": "s004999"
+  },
+  "hardware": {
+    "uname": "Linux 6.12.94+ x64",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 4,
+    "memTotalKB": 16387280,
+    "go": "go version go1.24.0 linux/amd64",
+    "node": "v22.23.4"
+  }
+}

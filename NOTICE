@@ -1,0 +1,26 @@
+Kindling
+Copyright (c) 2026 Kindling contributors
+Licensed under the MIT License. See LICENSE.
+
+This program is linked against PocketBase
+(https://github.com/pocketbase/pocketbase, v0.36.5) and dbx
+(https://github.com/pocketbase/dbx).
+
+    Copyright (c) 2022 - present, Gani Georgiev
+    Licensed under the MIT License.
+
+`go build` embeds PocketBase's admin UI. That UI carries PocketBase's own
+third-party notices (including TinyMCE) under
+`github.com/pocketbase/pocketbase/ui`. Those notices are PocketBase's;
+this repository does not re-vendor that tree.
+
+SQLite is reached through modernc.org/sqlite, a pure-Go driver fetched as
+a Go module. It is not copied into this tree. CGO is off (`CGO_ENABLED=0`).
+
+The npm package `replicache` is not a dependency and its source is not
+vendored. Checked 2026-11-02: `replicache@15.3.0` publishes
+`license: https://roci.dev/terms.html`, and the package LICENSE file says
+the source is licensed under those terms, copyright Rocicorp LLC. The
+public GitHub repository `rocicorp/replicache` is archived and reports no
+license. See docs/GAPS.md. The client in `client/` is original MIT code
+that speaks the documented push / pull / poke protocol.
