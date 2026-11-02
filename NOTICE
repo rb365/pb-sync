@@ -1,0 +1,26 @@
+Sable
+Copyright (c) 2026 Sable contributors
+
+This project is licensed under the MIT License. See LICENSE.
+
+Sable does not vendor the upstream sources below. They are linked as Go
+modules or installed as npm packages, and their own licenses apply to those
+components.
+
+Go modules
+  github.com/Deln0r/ygo
+    MIT License. Copyright (c) 2026 Ivan Chechin (Deln0r) and ygo contributors.
+    Pure-Go Yjs CRDT and the SQLite update log used for compaction.
+  github.com/pocketbase/pocketbase
+    MIT License. Copyright (c) 2022-present Gani Georgiev.
+  github.com/coder/websocket
+    ISC-style license. Copyright (c) 2025 Coder.
+
+npm packages used by the demo, the end-to-end test, and the bench
+  yjs, y-websocket, y-protocols, y-indexeddb, lib0
+    MIT License. Copyright Kevin Jahns.
+  @hocuspocus/provider and @hocuspocus/common
+    MIT License. Hocuspocus / ueberdosis.
+
+The demo's fonts (Fraunces, Outfit) are shipped inside the embedded
+pb_public build via @fontsource, under the SIL Open Font License.

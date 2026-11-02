@@ -1,0 +1,93 @@
+{
+  "startedAt": "2026-11-02T13:56:48.439Z",
+  "hardware": {
+    "uname": "Linux 6.12.94+ x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor",
+    "cpus": 4,
+    "memTotalMiB": 16003,
+    "balloonKiB": 10485760,
+    "go": "go version go1.27.3 linux/amd64",
+    "node": "v22.23.4"
+  },
+  "binary": {
+    "bytes": 37495845,
+    "uiBytes": 674221,
+    "path": "sable",
+    "build": "CGO_ENABLED=0 go build -o sable ."
+  },
+  "coldStart": {
+    "freshMs": 42.87,
+    "restartMs": [
+      13.18,
+      13.33,
+      13.63,
+      13.89,
+      14.61
+    ],
+    "restartMinMs": 13.18,
+    "restartMedianMs": 13.63,
+    "restartMaxMs": 14.61
+  },
+  "idle": {
+    "pid": 14453,
+    "vmRssKiB": 25920,
+    "vmHwmKiB": 25920,
+    "vmSizeKiB": 1287932,
+    "threads": 9,
+    "note": "VmRSS with no websocket clients, 2s after /api/health on a restarted data dir"
+  },
+  "latency": {
+    "n": 200,
+    "warmup": 40,
+    "p50Ms": 0.4,
+    "p95Ms": 1.06,
+    "minMs": 0.26,
+    "maxMs": 3.58,
+    "meanMs": 0.5
+  },
+  "burst": {
+    "messages": 1000,
+    "encodeMs": 22.63,
+    "e2eMs": 83.84,
+    "perSecond": 11927.01
+  },
+  "initialLoad": {
+    "wholeDoc": {
+      "messages": 5000,
+      "syncMs": 23.37,
+      "seedMs": 396.8,
+      "storage": {
+        "bytes": 372738,
+        "doc": "bench/history",
+        "updates": 1
+      }
+    },
+    "splitDoc": {
+      "chunks": 42,
+      "perChunk": 120,
+      "totalMessages": 5040,
+      "newestSyncMs": 1.24,
+      "seedMs": 548.21,
+      "latestStorage": {
+        "doc": "bench/chunk/41",
+        "updates": 1,
+        "bytes": 8497
+      },
+      "allChunks": {
+        "bytes": 359461,
+        "updates": 197
+      }
+    }
+  },
+  "catchup": {
+    "missed": 500,
+    "syncMs": 2.33,
+    "storage": {
+      "doc": "bench/catchup",
+      "updates": 1,
+      "bytes": 38310
+    }
+  },
+  "dataDir": "/tmp/sable-bench-raDZWD",
+  "ok": true
+}

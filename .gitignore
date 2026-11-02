@@ -1,0 +1,9 @@
+node_modules/
+pb_data/
+sable
+*.db
+*.db-wal
+*.db-shm
+ui/dist/
+.DS_Store
+agent-tools/

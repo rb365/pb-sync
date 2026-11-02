@@ -1,0 +1,16 @@
+{
+  "name": "sable",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e": "node --test e2e/sync.test.mjs",
+    "bench": "node bench/bench.mjs"
+  },
+  "dependencies": {
+    "@hocuspocus/provider": "4.8.0",
+    "ws": "8.18.3",
+    "y-protocols": "1.0.6",
+    "y-websocket": "3.1.0",
+    "yjs": "13.6.33"
+  }
+}
