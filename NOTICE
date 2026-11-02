@@ -1,0 +1,11 @@
+This repository reimplements the ElectricSQL HTTP Shape API so that the
+published clients @electric-sql/client and @electric-sql/react can talk to
+PocketBase. The protocol, header names, and client behavior come from
+ElectricSQL (https://github.com/electric-sql/electric), which is licensed
+under the Apache License, Version 2.0. No ElectricSQL source code is vendored
+here. Those npm packages are dependencies, under their own license.
+
+PocketBase (https://github.com/pocketbase/pocketbase) is a Go dependency
+used as a library. PocketBase is licensed under the MIT License.
+
+The code written for this repository is under the MIT License in LICENSE.

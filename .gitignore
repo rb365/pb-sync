@@ -1,0 +1,6 @@
+node_modules/
+pb_data/
+pocket-electric
+*.exe
+agent-tools/
+.DS_Store

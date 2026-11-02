@@ -1,0 +1,75 @@
+{
+  "measuredAt": "2026-11-02T13:36:43.169Z",
+  "client": "@electric-sql/client@1.5.28",
+  "hardware": {
+    "uname": "Linux 6.12.94+ x86_64",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "nproc": 4,
+    "memTotalKb": 16387280,
+    "memAvailableKb": 4872456,
+    "balloonKiB": 10485760,
+    "go": "go version go1.27.3 linux/amd64",
+    "node": "v22.23.4"
+  },
+  "binary": {
+    "unstrippedBytes": 36415670,
+    "strippedBytes": 25829639,
+    "timedBinary": "default go build (unstripped)",
+    "timingRunUnstrippedBytes": 36419678,
+    "timingRunStrippedBytes": 25833735,
+    "note": "unstrippedBytes and strippedBytes are go build of the committed tree. The timing run was the same Go server with an embedded script 4008 bytes larger."
+  },
+  "coldStartMs": [
+    47.71373500000027,
+    63.73086200000034,
+    42.87361299999975,
+    62.92522300000019,
+    61.47699600000033
+  ],
+  "coldStartMedianMs": 61.47699600000033,
+  "idleRssKb": [
+    29724,
+    29436,
+    29736,
+    29280,
+    29556
+  ],
+  "idleRssMedianKb": 29556,
+  "idleHwmKb": [
+    29724,
+    29436,
+    29736,
+    29280,
+    29556
+  ],
+  "rssAfterBenchKb": 58856,
+  "historySeedMs": 1590.5401189999993,
+  "initialLoadMs": 12.404821000000084,
+  "initialLoadRows": 120,
+  "initialLoadNewest": "2026-01-01 00:00:04.999Z",
+  "initialLoadOldestInPage": "2026-01-01 00:00:04.880Z",
+  "initialLoadNote": "log=changes_only shape, then requestSnapshot orderBy created DESC limit 120. The 5000 rows were inserted before that shape existed, so the log was not a 5000-row snapshot.",
+  "latencyMs": {
+    "n": 200,
+    "min": 1.633200999998735,
+    "p50": 2.3913869999996678,
+    "p95": 3.4433499999995547,
+    "max": 8.386415999999372,
+    "method": "nearest-rank, inclusive of the POST and the time until the second Shape sees the id. All 200 samples."
+  },
+  "burst": {
+    "rows": 1000,
+    "concurrency": 32,
+    "syncMs": 740.2617179999997,
+    "insertMs": 739.6931960000002,
+    "rowsPerSec": 1350.873583874832,
+    "note": "rows/s is 1000 divided by the time from the first POST until the subscriber shape contains every id. insertMs is when every POST has returned."
+  },
+  "catchup": {
+    "missed": 500,
+    "insertMs": 367.8039750000007,
+    "resumeMs": 7.367270999999164,
+    "offset": "0_0",
+    "note": "resumeMs starts when the second ShapeStream is constructed with the saved handle and offset, and ends when that shape contains all 500 ids. Chunk size is 5000, so this is one response."
+  }
+}
