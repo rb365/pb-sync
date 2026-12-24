@@ -5,12 +5,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/vassili/instant-pb/internal/id"
-
-	_ "modernc.org/sqlite"
 )
 
 // Store is the triples database for one PocketBase process.
@@ -30,8 +29,7 @@ func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)"
-	db, err := sql.Open("sqlite", dsn)
+	db, err := sql.Open(sqliteDriver, sqliteDSN(path))
 	if err != nil {
 		return nil, err
 	}
@@ -61,6 +59,32 @@ func (s *Store) init() error {
 	}
 	if _, err := s.db.Exec(`PRAGMA foreign_keys=ON`); err != nil {
 		return err
+	}
+	return s.checkPragmas(mode)
+}
+
+func (s *Store) checkPragmas(journalMode string) error {
+	if !strings.EqualFold(journalMode, "wal") {
+		return errf("validation-failed", "journal_mode=%s, want wal", journalMode)
+	}
+	var synchronous, busyTimeout, foreignKeys int
+	if err := s.db.QueryRow(`PRAGMA synchronous`).Scan(&synchronous); err != nil {
+		return err
+	}
+	if err := s.db.QueryRow(`PRAGMA busy_timeout`).Scan(&busyTimeout); err != nil {
+		return err
+	}
+	if err := s.db.QueryRow(`PRAGMA foreign_keys`).Scan(&foreignKeys); err != nil {
+		return err
+	}
+	if synchronous != 1 {
+		return errf("validation-failed", "synchronous=%d, want 1 (NORMAL)", synchronous)
+	}
+	if busyTimeout != 5000 {
+		return errf("validation-failed", "busy_timeout=%d, want 5000", busyTimeout)
+	}
+	if foreignKeys != 1 {
+		return errf("validation-failed", "foreign_keys=%d, want 1", foreignKeys)
 	}
 	return nil
 }

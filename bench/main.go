@@ -830,7 +830,7 @@ SQLite stays at `+"`synchronous=NORMAL`"+`. Sync was not turned off.
 
 | Measurement | Result |
 | --- | --- |
-| Binary size (`+"`-ldflags \"-s -w\"`"+`, CGO disabled) | %s (%d bytes) |
+| Binary size (`+"`-ldflags \"-s -w\"`"+`) | %s (%d bytes) |
 | Idle RSS | %s (%d bytes) |
 | Cold start to first `+"`GET /_instant/health`"+` | %s |
 | Write to second client, p50 (n=200) | %s |

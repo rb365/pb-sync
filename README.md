@@ -10,11 +10,17 @@ New code is MIT (`LICENSE`). The vendored client stays Apache-2.0 (`third_party/
 
 ## Run the server
 
-Go 1.27 or newer. CGO is not required.
+Go 1.27 or newer. CGO is not required. The default driver is pure-Go `modernc.org/sqlite`.
 
 ```bash
 CGO_ENABLED=0 go build -ldflags "-s -w" -o instant-pb ./cmd/instant-pb
 ./instant-pb
+```
+
+An optional CGO build uses `github.com/mattn/go-sqlite3` (the C SQLite amalgamation) for both `instant.db` and PocketBase's own files. It needs a C compiler and both tags below. `no_default_driver` keeps PocketBase from also linking `modernc.org/sqlite`.
+
+```bash
+CGO_ENABLED=1 go build -tags 'cgo_sqlite,no_default_driver' -ldflags "-s -w" -o instant-pb ./cmd/instant-pb
 ```
 
 That listens on `0.0.0.0:8457` and stores data in `./pb_data` (`instant.db` plus PocketBase's own files). Explicit flags win:
@@ -47,6 +53,12 @@ npm run e2e
 
 `go test` covers the query compiler and the triples store (where, order, limit, links, unique rollback, lookups, deep-merge). `npm run e2e` starts a throwaway server and drives the vendored `@instantdb/core` client through a query, a transaction, a live update between two clients, and a reconnect after the socket is dropped.
 
+The same Go tests under the CGO driver:
+
+```bash
+CGO_ENABLED=1 go test -tags 'cgo_sqlite,no_default_driver' ./internal/... ./cmd/instant-pb
+```
+
 ## Benchmark
 
 ```bash
@@ -56,6 +68,8 @@ go run ./bench -bin ./instant-pb
 Writes `bench/last-run.json` and `docs/RESULTS.md`: binary size, idle RSS, cold start, write-to-second-client latency, a 1,000-message burst, the newest 120 of 5,000 messages, and catch-up after 500 missed messages. `docs/EASE.md` is the notes on size, process count, and the client API.
 
 SQLite stays at `synchronous=NORMAL`.
+
+`bench/compare_sqlite_drivers.sh` builds both drivers, runs the suites, and writes a side-by-side report. See `docs/CGO_SQLITE.md`.
 
 ## Layout
 
@@ -68,5 +82,5 @@ SQLite stays at `synchronous=NORMAL`.
 | `internal/demo` | Seeded chat schema |
 | `examples/chat` | React room |
 | `e2e` | Node client test |
-| `bench` | Bake-off measurements |
+| `bench` | Bake-off measurements and the CGO vs pure-Go driver comparison |
 | `third_party/instant` | Vendored Instant client |

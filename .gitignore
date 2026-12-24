@@ -4,4 +4,5 @@ pb_data/
 /instant-pb
 *.exe
 bench/server.log
+bench/cgo-compare/*.txt
 .DS_Store
