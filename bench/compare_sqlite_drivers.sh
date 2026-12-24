@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the pure-Go and CGO instant-pb binaries, run the test suites, and
-# measure the existing bench plus build time, binary size, and cold start.
+# Build all five SQLite driver variants, run the test suites, and measure the
+# existing bench plus build time, binary size, cold start, and idle RSS.
 #
 #	./bench/compare_sqlite_drivers.sh
 #
@@ -11,18 +11,23 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
 out="$root/bench/cgo-compare"
-work="${TMPDIR:-/tmp}/instant-pb-cgo-compare"
+work="${TMPDIR:-/tmp}/instant-pb-sqlite-compare"
 trials="${TRIALS:-3}"
 cold_trials="${COLD_TRIALS:-5}"
-pure_tags=""
-cgo_tags="cgo_sqlite,no_default_driver"
+
+# name|cgo|tags
+drivers=(
+	"modernc|0|"
+	"mattn|1|cgo_sqlite,no_default_driver"
+	"ncruces|0|ncruces_sqlite,no_default_driver"
+	"tailscale|1|tailscale_sqlite,no_default_driver"
+	"zombiezen|0|zombiezen_sqlite"
+)
 
 rm -rf "$out" "$work"
-mkdir -p "$out" "$work/pure-cache" "$work/cgo-cache" "$work/pure-repo/bench" "$work/pure-repo/docs" "$work/cgo-repo/bench" "$work/cgo-repo/docs"
+mkdir -p "$out" "$work"
 
 time_cmd() {
-	local label="$1"
-	shift
 	local start end
 	start="$(python3 -c 'import time; print(time.time())')"
 	"$@"
@@ -30,42 +35,24 @@ time_cmd() {
 	python3 -c "print(round(($end - $start) * 1000, 1))"
 }
 
-echo "== tests: pure-Go =="
-CGO_ENABLED=0 go test ./internal/... ./cmd/instant-pb | tee "$out/purego-test.txt"
+build_driver() {
+	local name="$1" cgo="$2" tags="$3" dest="$4"
+	local args=(build -ldflags '-s -w' -o "$dest" ./cmd/instant-pb)
+	if [[ -n "$tags" ]]; then
+		args=(build -tags "$tags" -ldflags '-s -w' -o "$dest" ./cmd/instant-pb)
+	fi
+	CGO_ENABLED="$cgo" go "${args[@]}"
+}
 
-echo "== tests: CGO =="
-CGO_ENABLED=1 go test -tags "$cgo_tags" ./internal/... ./cmd/instant-pb | tee "$out/cgo-test.txt"
-
-echo "== e2e binaries later; building first =="
-
-echo "== clean build: pure-Go =="
-rm -rf "$work/pure-cache"
-pure_clean_ms="$(GOCACHE="$work/pure-cache" CGO_ENABLED=0 time_cmd pure-clean \
-	go build -ldflags '-s -w' -o "$work/instant-pb-purego" ./cmd/instant-pb)"
-echo "pure-Go clean build ${pure_clean_ms} ms"
-
-echo "== incremental rebuild: pure-Go =="
-touch "$root/cmd/instant-pb/main.go"
-pure_incr_ms="$(GOCACHE="$work/pure-cache" CGO_ENABLED=0 time_cmd pure-incr \
-	go build -ldflags '-s -w' -o "$work/instant-pb-purego" ./cmd/instant-pb)"
-echo "pure-Go incremental rebuild ${pure_incr_ms} ms"
-
-echo "== clean build: CGO =="
-rm -rf "$work/cgo-cache"
-cgo_clean_ms="$(GOCACHE="$work/cgo-cache" CGO_ENABLED=1 time_cmd cgo-clean \
-	go build -tags "$cgo_tags" -ldflags '-s -w' -o "$work/instant-pb-cgo" ./cmd/instant-pb)"
-echo "CGO clean build ${cgo_clean_ms} ms"
-
-echo "== incremental rebuild: CGO =="
-touch "$root/cmd/instant-pb/main.go"
-cgo_incr_ms="$(GOCACHE="$work/cgo-cache" CGO_ENABLED=1 time_cmd cgo-incr \
-	go build -tags "$cgo_tags" -ldflags '-s -w' -o "$work/instant-pb-cgo" ./cmd/instant-pb)"
-echo "CGO incremental rebuild ${cgo_incr_ms} ms"
-
-pure_size="$(stat -c '%s' "$work/instant-pb-purego")"
-cgo_size="$(stat -c '%s' "$work/instant-pb-cgo")"
-echo "pure-Go binary ${pure_size} bytes"
-echo "CGO binary ${cgo_size} bytes"
+test_driver() {
+	local name="$1" cgo="$2" tags="$3"
+	echo "== tests: $name =="
+	if [[ -n "$tags" ]]; then
+		CGO_ENABLED="$cgo" go test -tags "$tags" ./internal/... ./cmd/instant-pb | tee "$out/${name}-test.txt"
+	else
+		CGO_ENABLED="$cgo" go test ./internal/... ./cmd/instant-pb | tee "$out/${name}-test.txt"
+	fi
+}
 
 cold_start() {
 	local bin="$1"
@@ -96,58 +83,84 @@ cold_start() {
 	python3 -c "print(round(($end_ns - $start_ns) / 1e6, 3))"
 }
 
-echo "== cold start =="
-pure_cold=()
-cgo_cold=()
-port=19457
-for i in $(seq 1 "$cold_trials"); do
-	pure_cold+=("$(cold_start "$work/instant-pb-purego" "$port")")
-	port=$((port + 1))
-	cgo_cold+=("$(cold_start "$work/instant-pb-cgo" "$port")")
-	port=$((port + 1))
-	echo "cold trial $i pure=${pure_cold[-1]}ms cgo=${cgo_cold[-1]}ms"
+for spec in "${drivers[@]}"; do
+	IFS='|' read -r name cgo tags <<<"$spec"
+	mkdir -p "$work/${name}-cache" "$work/${name}-repo/bench" "$work/${name}-repo/docs"
+	test_driver "$name" "$cgo" "$tags"
 done
 
-echo "== e2e: pure-Go =="
-CGO_ENABLED=0 go build -o "$root/instant-pb" ./cmd/instant-pb
-npm run e2e | tee "$out/purego-e2e.txt"
+for spec in "${drivers[@]}"; do
+	IFS='|' read -r name cgo tags <<<"$spec"
+	echo "== clean build: $name =="
+	rm -rf "$work/${name}-cache"
+	clean_ms="$(GOCACHE="$work/${name}-cache" time_cmd build_driver "$name" "$cgo" "$tags" "$work/instant-pb-${name}")"
+	echo "${name} clean build ${clean_ms} ms"
+	echo "$clean_ms" >"$out/${name}-clean-ms.txt"
 
-echo "== e2e: CGO =="
-CGO_ENABLED=1 go build -tags "$cgo_tags" -o "$root/instant-pb" ./cmd/instant-pb
-npm run e2e | tee "$out/cgo-e2e.txt"
+	echo "== incremental rebuild: $name =="
+	touch "$root/cmd/instant-pb/main.go"
+	incr_ms="$(GOCACHE="$work/${name}-cache" time_cmd build_driver "$name" "$cgo" "$tags" "$work/instant-pb-${name}")"
+	echo "${name} incremental rebuild ${incr_ms} ms"
+	echo "$incr_ms" >"$out/${name}-incr-ms.txt"
+
+	size="$(stat -c '%s' "$work/instant-pb-${name}")"
+	echo "${name} binary ${size} bytes"
+	echo "$size" >"$out/${name}-size.txt"
+done
+
+echo "== cold start =="
+port=19457
+for spec in "${drivers[@]}"; do
+	IFS='|' read -r name cgo tags <<<"$spec"
+	: >"$out/${name}-cold.txt"
+	for i in $(seq 1 "$cold_trials"); do
+		ms="$(cold_start "$work/instant-pb-${name}" "$port")"
+		port=$((port + 1))
+		echo "$ms" >>"$out/${name}-cold.txt"
+		echo "cold trial $i $name=${ms}ms"
+	done
+done
+
+for spec in "${drivers[@]}"; do
+	IFS='|' read -r name cgo tags <<<"$spec"
+	echo "== e2e: $name =="
+	build_driver "$name" "$cgo" "$tags" "$root/instant-pb"
+	npm run e2e | tee "$out/${name}-e2e.txt"
+done
 rm -f "$root/instant-pb"
 
 echo "== bench trials =="
 for i in $(seq 1 "$trials"); do
-	echo "-- pure-Go trial $i --"
-	go run ./bench -bin "$work/instant-pb-purego" -port $((18457 + i)) -repo "$work/pure-repo" \
-		| tee "$out/purego-bench-${i}.txt"
-	cp "$work/pure-repo/bench/last-run.json" "$out/purego-bench-${i}.json"
-
-	echo "-- CGO trial $i --"
-	go run ./bench -bin "$work/instant-pb-cgo" -port $((18557 + i)) -repo "$work/cgo-repo" \
-		| tee "$out/cgo-bench-${i}.txt"
-	cp "$work/cgo-repo/bench/last-run.json" "$out/cgo-bench-${i}.json"
+	for spec in "${drivers[@]}"; do
+		IFS='|' read -r name cgo tags <<<"$spec"
+		echo "-- $name trial $i --"
+		go run ./bench -bin "$work/instant-pb-${name}" -port $((18457 + i * 10 + ${#name})) -repo "$work/${name}-repo" \
+			| tee "$out/${name}-bench-${i}.txt"
+		cp "$work/${name}-repo/bench/last-run.json" "$out/${name}-bench-${i}.json"
+	done
 done
 
-python3 - "$out" "$pure_clean_ms" "$pure_incr_ms" "$cgo_clean_ms" "$cgo_incr_ms" "$pure_size" "$cgo_size" "${pure_cold[*]}" "${cgo_cold[*]}" <<'PY'
+python3 - "$out" <<'PY'
 import json, statistics, sys
 from pathlib import Path
 
 out = Path(sys.argv[1])
-pure_clean, pure_incr, cgo_clean, cgo_incr = map(float, sys.argv[2:6])
-pure_size, cgo_size = map(int, sys.argv[6:8])
-pure_cold = [float(x) for x in sys.argv[8].split()]
-cgo_cold = [float(x) for x in sys.argv[9].split()]
+drivers = [
+    ("modernc", "modernc.org/sqlite", False),
+    ("mattn", "github.com/mattn/go-sqlite3", True),
+    ("ncruces", "github.com/ncruces/go-sqlite3", False),
+    ("tailscale", "github.com/tailscale/sqlite", True),
+    ("zombiezen", "zombiezen.com/go/sqlite", False),
+]
+
+def median(vals):
+    return statistics.median(vals)
 
 def load_trials(prefix):
     rows = []
     for path in sorted(out.glob(f"{prefix}-bench-*.json")):
         rows.append(json.loads(path.read_text()))
     return rows
-
-def median(vals):
-    return statistics.median(vals)
 
 def summarize(rows):
     keys = {
@@ -162,30 +175,26 @@ def summarize(rows):
     }
     return {k: {"trials": v, "median": median(v), "min": min(v), "max": max(v)} for k, v in keys.items()}
 
-pure_rows = load_trials("purego")
-cgo_rows = load_trials("cgo")
-report = {
-    "pureGo": {
-        "driver": "modernc.org/sqlite",
-        "cgoEnabled": False,
-        "cleanBuildMs": pure_clean,
-        "incrementalRebuildMs": pure_incr,
-        "binaryBytes": pure_size,
-        "coldStartMs": {"trials": pure_cold, "median": median(pure_cold)},
-        "bench": summarize(pure_rows),
-        "hardware": pure_rows[0]["hardware"] if pure_rows else {},
-        "go": pure_rows[0]["go"] if pure_rows else "",
-    },
-    "cgo": {
-        "driver": "github.com/mattn/go-sqlite3",
-        "cgoEnabled": True,
-        "cleanBuildMs": cgo_clean,
-        "incrementalRebuildMs": cgo_incr,
-        "binaryBytes": cgo_size,
-        "coldStartMs": {"trials": cgo_cold, "median": median(cgo_cold)},
-        "bench": summarize(cgo_rows),
-    },
-}
+report = {"drivers": {}}
+hardware = {}
+go = ""
+for name, module, cgo in drivers:
+    rows = load_trials(name)
+    cold = [float(x) for x in (out / f"{name}-cold.txt").read_text().split()]
+    if rows and not hardware:
+        hardware = rows[0].get("hardware", {})
+        go = rows[0].get("go", "")
+    report["drivers"][name] = {
+        "driver": module,
+        "cgoEnabled": cgo,
+        "cleanBuildMs": float((out / f"{name}-clean-ms.txt").read_text()),
+        "incrementalRebuildMs": float((out / f"{name}-incr-ms.txt").read_text()),
+        "binaryBytes": int((out / f"{name}-size.txt").read_text()),
+        "coldStartMs": {"trials": cold, "median": median(cold)},
+        "bench": summarize(rows),
+    }
+report["hardware"] = hardware
+report["go"] = go
 (out / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
 print(json.dumps(report, indent=2))
 PY

@@ -1,4 +1,4 @@
-//go:build !cgo_sqlite
+//go:build !cgo_sqlite && !ncruces_sqlite && !tailscale_sqlite && !zombiezen_sqlite
 
 package store
 

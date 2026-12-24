@@ -97,7 +97,7 @@ func trimSpace(b []byte) []byte {
 }
 
 type runner struct {
-	tx           *sql.Tx
+	tx           storeTx
 	app          string
 	idx          *attrIndex
 	existCache   map[string]bool

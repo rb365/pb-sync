@@ -42,3 +42,15 @@ func TestOpenAppliesEquivalentPragmas(t *testing.T) {
 	}
 	t.Logf("driver=%s sqlite_version=%s", sqliteDriver, version)
 }
+
+func TestOpenReportsSQLiteVersion(t *testing.T) {
+	s := testStore(t)
+	var version string
+	if err := s.db.QueryRow(`SELECT sqlite_version()`).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version == "" {
+		t.Fatal("sqlite_version() returned empty")
+	}
+	t.Logf("driver=%s sqlite_version=%s", sqliteDriver, version)
+}

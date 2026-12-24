@@ -16,7 +16,7 @@ import (
 // Methods are safe for concurrent use. A process-wide mutex keeps a query
 // from observing a half-applied transaction.
 type Store struct {
-	db *sql.DB
+	db storeDB
 	mu sync.Mutex
 }
 
@@ -29,12 +29,10 @@ func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open(sqliteDriver, sqliteDSN(path))
+	db, err := openStoreDB(path)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
 	s := &Store{db: db}
 	if err := s.init(); err != nil {
 		_ = db.Close()
@@ -44,7 +42,7 @@ func Open(path string) (*Store, error) {
 }
 
 func (s *Store) init() error {
-	if _, err := s.db.Exec(schemaSQL); err != nil {
+	if err := s.db.ExecScript(schemaSQL); err != nil {
 		return err
 	}
 	var mode string
@@ -249,9 +247,9 @@ func nullString(s string) any {
 }
 
 type rowQuery interface {
-	Query(query string, args ...any) (*sql.Rows, error)
-	QueryRow(query string, args ...any) *sql.Row
-	Exec(query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (storeRows, error)
+	QueryRow(query string, args ...any) storeRow
+	Exec(query string, args ...any) (storeResult, error)
 }
 
 func loadAttrs(q rowQuery, appID string) (*attrIndex, error) {

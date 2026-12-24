@@ -1,4 +1,4 @@
-//go:build cgo_sqlite
+//go:build cgo_sqlite || ncruces_sqlite || tailscale_sqlite
 
 package main
 
@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-func TestCGODBConnectMatchesPocketBasePragmas(t *testing.T) {
+func TestReplacementDBConnectMatchesPocketBasePragmas(t *testing.T) {
 	connect := pocketBaseDBConnect()
 	if connect == nil {
-		t.Fatal("CGO build returned a nil DBConnect")
+		t.Fatal("replacement driver build returned a nil DBConnect")
 	}
 	db, err := connect(filepath.Join(t.TempDir(), "data.db"))
 	if err != nil {
@@ -51,5 +51,12 @@ func TestCGODBConnectMatchesPocketBasePragmas(t *testing.T) {
 	if err := db.NewQuery("SELECT sqlite_version()").Row(&version); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("cgo sqlite_version=%s", version)
+	t.Logf("sqlite_version=%s", version)
+
+	if _, err := db.NewQuery(`
+		CREATE TABLE IF NOT EXISTS split_probe (id TEXT PRIMARY KEY);
+		CREATE INDEX IF NOT EXISTS idx_split_probe_id ON split_probe (id);
+	`).Execute(); err != nil {
+		t.Fatalf("multi-statement exec: %v", err)
+	}
 }
