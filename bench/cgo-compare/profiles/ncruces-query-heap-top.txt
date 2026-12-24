@@ -1,0 +1,32 @@
+File: instant-pb-ncruces
+Build ID: e960293a9fdd636177fbfd11fea2ebfa2f6c2765
+Type: inuse_space
+Time: 2026-12-24 07:10:25 UTC
+Showing nodes accounting for 5310.46kB, 100% of 5310.46kB total
+Showing top 25 nodes out of 82
+      flat  flat%   sum%        cum   cum%
+ 2050.28kB 38.61% 38.61%  2050.28kB 38.61%  runtime.mallocgc
+ 1184.27kB 22.30% 60.91%  1184.27kB 22.30%  runtime/pprof.StartCPUProfile
+  536.37kB 10.10% 71.01%  1048.53kB 19.74%  github.com/vassili/instant-pb/internal/store.(*exec).valueIndex
+  515.32kB  9.70% 80.71%   515.32kB  9.70%  github.com/ncruces/go-sqlite3-wasm/v6.New
+  512.16kB  9.64% 90.36%   512.16kB  9.64%  encoding/json/jsontext.NewDecoder (inline)
+  512.05kB  9.64%   100%   512.05kB  9.64%  regexp/syntax.(*parser).newRegexp (inline)
+         0     0%   100%   515.32kB  9.70%  database/sql.(*DB).Exec (inline)
+         0     0%   100%   515.32kB  9.70%  database/sql.(*DB).ExecContext
+         0     0%   100%   515.32kB  9.70%  database/sql.(*DB).ExecContext.func1
+         0     0%   100%   515.32kB  9.70%  database/sql.(*DB).conn
+         0     0%   100%   515.32kB  9.70%  database/sql.(*DB).exec
+         0     0%   100%   515.32kB  9.70%  database/sql.(*DB).retry
+         0     0%   100%   512.16kB  9.64%  encoding/json.NewDecoder
+         0     0%   100%   515.32kB  9.70%  github.com/ncruces/go-sqlite3.OpenContext (inline)
+         0     0%   100%   515.32kB  9.70%  github.com/ncruces/go-sqlite3.createWrapper
+         0     0%   100%   515.32kB  9.70%  github.com/ncruces/go-sqlite3.newConn
+         0     0%   100%   515.32kB  9.70%  github.com/ncruces/go-sqlite3/driver.(*connector).Connect
+         0     0%   100%   512.05kB  9.64%  github.com/pocketbase/dbx.init
+         0     0%   100%   515.32kB  9.70%  github.com/pocketbase/pocketbase.(*PocketBase).Execute.func1
+         0     0%   100%  1048.53kB 19.74%  github.com/pocketbase/pocketbase/apis.BodyLimit.func1
+         0     0%   100%  1048.53kB 19.74%  github.com/pocketbase/pocketbase/apis.CORS.func1
+         0     0%   100%   515.32kB  9.70%  github.com/pocketbase/pocketbase/apis.Serve
+         0     0%   100%  1048.53kB 19.74%  github.com/pocketbase/pocketbase/apis.activityLogger.func1
+         0     0%   100%  1048.53kB 19.74%  github.com/pocketbase/pocketbase/apis.loadAuthToken.func1
+         0     0%   100%  1048.53kB 19.74%  github.com/pocketbase/pocketbase/apis.panicRecover.func1

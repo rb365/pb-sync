@@ -1,0 +1,33 @@
+File: instant-pb-modernc
+Build ID: 82aa68efc0abbcef8f1ab53ecf58eb66e1a64cfb
+Type: alloc_space
+Time: 2026-12-24 07:09:06 UTC
+Showing nodes accounting for 4305.85MB, 96.61% of 4457.06MB total
+Dropped 269 nodes (cum <= 22.29MB)
+Showing top 25 nodes out of 107
+      flat  flat%   sum%        cum   cum%
+ 1115.84MB 25.04% 25.04%  1115.84MB 25.04%  encoding/json/jsontext.NewDecoder (inline)
+  668.09MB 14.99% 40.02%  2816.95MB 63.20%  github.com/vassili/instant-pb/internal/store.(*exec).valueIndex
+  377.04MB  8.46% 48.48%   377.04MB  8.46%  encoding/json/v2.JoinOptions (inline)
+  341.90MB  7.67% 56.16%   531.91MB 11.93%  github.com/vassili/instant-pb/internal/store.scanEntities
+  322.51MB  7.24% 63.39%   322.51MB  7.24%  modernc.org/sqlite.(*conn).columnText
+  209.01MB  4.69% 68.08%   209.01MB  4.69%  encoding/json/jsontext.(*decoderState).fetch
+  187.50MB  4.21% 72.29%   510.02MB 11.44%  modernc.org/sqlite.(*rows).Next
+  171.51MB  3.85% 76.14%  1287.35MB 28.88%  encoding/json.NewDecoder
+  160.01MB  3.59% 79.73%   160.01MB  3.59%  bytes.NewReader (inline)
+  122.79MB  2.75% 82.48%  3915.42MB 87.85%  github.com/vassili/instant-pb/internal/store.(*exec).run
+  103.70MB  2.33% 84.81%   402.77MB  9.04%  github.com/vassili/instant-pb/internal/store.(*exec).loadTriples
+   75.53MB  1.69% 86.50%   224.06MB  5.03%  github.com/vassili/instant-pb/internal/store.loadAttrs
+      67MB  1.50% 88.00%       67MB  1.50%  reflect.unsafe_New
+   49.52MB  1.11% 89.12%    50.52MB  1.13%  github.com/vassili/instant-pb/internal/store.(*attrIndex).put
+   48.50MB  1.09% 90.20%  2107.91MB 47.29%  github.com/vassili/instant-pb/internal/store.decodeNormalized
+   45.01MB  1.01% 91.21%    45.01MB  1.01%  github.com/vassili/instant-pb/internal/store.joinResult
+      45MB  1.01% 92.22%       45MB  1.01%  encoding/json.init.0.func2
+      42MB  0.94% 93.17%       42MB  0.94%  encoding/json.(*Number).UnmarshalJSONFrom
+   37.24MB  0.84% 94.00%    37.24MB  0.84%  github.com/vassili/instant-pb/internal/realtime.(*sliceWriter).Write
+   34.13MB  0.77% 94.77%    34.13MB  0.77%  slices.Grow[go.shape.[]uint8,go.shape.uint8]
+   24.01MB  0.54% 95.31%    24.01MB  0.54%  database/sql.driverArgsConnLocked
+   20.51MB  0.46% 95.77%    44.01MB  0.99%  github.com/vassili/instant-pb/internal/store.parseObject
+   19.50MB  0.44% 96.20%       31MB   0.7%  modernc.org/sqlite.newRows
+    9.50MB  0.21% 96.42%  2117.41MB 47.51%  github.com/vassili/instant-pb/internal/store.DecodeStored (inline)
+    8.50MB  0.19% 96.61%   518.52MB 11.63%  database/sql.(*Rows).nextLocked

@@ -1,0 +1,32 @@
+File: instant-pb-ncruces
+Build ID: e960293a9fdd636177fbfd11fea2ebfa2f6c2765
+Type: inuse_space
+Time: 2026-12-24 07:10:12 UTC
+Showing nodes accounting for 5211.95kB, 100% of 5211.95kB total
+Showing top 25 nodes out of 38
+      flat  flat%   sum%        cum   cum%
+ 1553.07kB 29.80% 29.80%  1553.07kB 29.80%  runtime/pprof.(*profMap).lookup
+  553.04kB 10.61% 40.41%   553.04kB 10.61%  runtime/pprof.(*profileBuilder).emitLocation
+  544.67kB 10.45% 50.86%   544.67kB 10.45%  regexp/syntax.(*compiler).inst (inline)
+     513kB  9.84% 60.70%      513kB  9.84%  runtime.mallocgc
+  512.05kB  9.82% 70.53%   512.05kB  9.82%  context.(*cancelCtx).Done
+  512.05kB  9.82% 80.35%   512.05kB  9.82%  github.com/pocketbase/pocketbase/core.(*BaseApp).initLogger.func4
+  512.05kB  9.82% 90.18%   512.05kB  9.82%  github.com/gabriel-vasile/mimetype.newMIME (inline)
+  512.02kB  9.82%   100%   512.02kB  9.82%  github.com/pocketbase/pocketbase/tools/logger.(*BatchHandler).Handle
+         0     0%   100%   512.05kB  9.82%  database/sql.(*DB).connectionOpener
+         0     0%   100%   544.67kB 10.45%  github.com/asaskevich/govalidator.init
+         0     0%   100%   512.05kB  9.82%  github.com/gabriel-vasile/mimetype.init
+         0     0%   100%   512.02kB  9.82%  github.com/pocketbase/pocketbase/apis.logRequest.func1
+         0     0%   100%  1024.07kB 19.65%  github.com/pocketbase/pocketbase/tools/routine.FireAndForget.func1
+         0     0%   100%   512.02kB  9.82%  log/slog.(*Logger).Info (inline)
+         0     0%   100%   512.02kB  9.82%  log/slog.(*Logger).log
+         0     0%   100%   544.67kB 10.45%  regexp.Compile (inline)
+         0     0%   100%   544.67kB 10.45%  regexp.MustCompile
+         0     0%   100%   544.67kB 10.45%  regexp.compile
+         0     0%   100%   544.67kB 10.45%  regexp/syntax.(*compiler).compile
+         0     0%   100%   544.67kB 10.45%  regexp/syntax.(*compiler).rune
+         0     0%   100%   544.67kB 10.45%  regexp/syntax.Compile
+         0     0%   100%      513kB  9.84%  runtime.allocm
+         0     0%   100%  1056.71kB 20.27%  runtime.doInit (inline)
+         0     0%   100%  1056.71kB 20.27%  runtime.doInit1
+         0     0%   100%  1056.71kB 20.27%  runtime.main

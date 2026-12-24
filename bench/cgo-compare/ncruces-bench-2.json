@@ -1,13 +1,13 @@
 {
-  "binaryBytes": 27181216,
+  "binaryBytes": 29597856,
   "burst": {
-    "ackMs": 2644.738,
-    "ackPerSec": 378.10923815838515,
+    "ackMs": 2538.587,
+    "ackPerSec": 393.91986174534736,
     "n": 1000,
-    "visibleMs": 2648.707,
-    "visiblePerSec": 377.54269963288425
+    "visibleMs": 2542.326,
+    "visiblePerSec": 393.34043800566076
   },
-  "coldStartMs": 42.845,
+  "coldStartMs": 42.641,
   "go": "go1.27.3",
   "hardware": {
     "uname": "Linux cursor 6.12.120+ #1 SMP PREEMPT_DYNAMIC Wed Dec 23 00:59:52 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
@@ -15,19 +15,19 @@
     "ncpu": 4,
     "memTotal": "16387336 kB"
   },
-  "idleRSSBytes": 28958720,
+  "idleRSSBytes": 29941760,
   "initialLoad": {
-    "dialMs": 26.235,
+    "dialMs": 24.035,
     "limit": 120,
     "payloadBytes": 39841,
-    "queryMs": 25.304,
+    "queryMs": 23.203,
     "returned": 120,
     "seeded": 5000
   },
   "latency": {
     "n": 200,
-    "p50Ms": 1.386,
-    "p95Ms": 2.019
+    "p50Ms": 1.332,
+    "p95Ms": 1.905
   },
   "notes": [
     "Go protocol client, not the JavaScript SDK. The SDK path is e2e/run.ts.",
@@ -39,9 +39,9 @@
     "Initial load and reconnect dial times include the websocket handshake and init."
   ],
   "reconnect": {
-    "dialMs": 11.371,
+    "dialMs": 10.89,
     "missed": 500,
-    "queryMs": 10.641,
+    "queryMs": 10.208,
     "returned": 500
   }
 }

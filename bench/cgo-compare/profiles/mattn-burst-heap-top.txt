@@ -1,0 +1,32 @@
+File: instant-pb-mattn
+Build ID: 9c4667be7dd93c67eb1071f5be3c18c93b0f5b22
+Type: inuse_space
+Time: 2026-12-24 07:09:39 UTC
+Showing nodes accounting for 4821.55kB, 100% of 4821.55kB total
+Showing top 25 nodes out of 117
+      flat  flat%   sum%        cum   cum%
+ 1184.27kB 24.56% 24.56%  1184.27kB 24.56%  runtime/pprof.StartCPUProfile
+ 1024.11kB 21.24% 45.80%  1024.11kB 21.24%  context.(*cancelCtx).Done
+  544.67kB 11.30% 57.10%   544.67kB 11.30%  reflect.compiledTypelinks
+  525.43kB 10.90% 68.00%   525.43kB 10.90%  github.com/vassili/instant-pb/internal/store.scanEntities
+  518.02kB 10.74% 78.74%   518.02kB 10.74%  regexp/syntax.(*compiler).inst (inline)
+     513kB 10.64% 89.38%      513kB 10.64%  runtime.mallocgc
+  512.05kB 10.62%   100%   512.05kB 10.62%  encoding/json/v2.makeString
+         0     0%   100%  1024.11kB 21.24%  database/sql.(*DB).connectionOpener
+         0     0%   100%   512.05kB 10.62%  database/sql.(*Rows).Scan
+         0     0%   100%   512.05kB 10.62%  database/sql.(*Rows).scanLocked
+         0     0%   100%   512.05kB 10.62%  database/sql.convertAssignRows
+         0     0%   100%   512.05kB 10.62%  encoding/json/v2.Unmarshal
+         0     0%   100%   512.05kB 10.62%  encoding/json/v2.makeSliceArshaler.func3
+         0     0%   100%   512.05kB 10.62%  encoding/json/v2.makeStringArshaler.func2
+         0     0%   100%   512.05kB 10.62%  encoding/json/v2.unmarshalDecode
+         0     0%   100%   518.02kB 10.74%  github.com/asaskevich/govalidator.init
+         0     0%   100%  1056.71kB 21.92%  github.com/pocketbase/dbx.(*DB).Transactional
+         0     0%   100%   544.67kB 11.30%  github.com/pocketbase/dbx.(*Query).All (inline)
+         0     0%   100%   544.67kB 11.30%  github.com/pocketbase/dbx.(*Query).All.func1
+         0     0%   100%   512.05kB 10.62%  github.com/pocketbase/dbx.(*Query).One (inline)
+         0     0%   100%   512.05kB 10.62%  github.com/pocketbase/dbx.(*Query).One.func1
+         0     0%   100%  1056.71kB 21.92%  github.com/pocketbase/dbx.(*Query).execWrap
+         0     0%   100%   512.05kB 10.62%  github.com/pocketbase/dbx.(*Rows).ScanStruct
+         0     0%   100%   544.67kB 11.30%  github.com/pocketbase/dbx.(*Rows).all
+         0     0%   100%   512.05kB 10.62%  github.com/pocketbase/dbx.(*Rows).one

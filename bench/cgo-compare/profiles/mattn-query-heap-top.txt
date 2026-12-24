@@ -1,0 +1,32 @@
+File: instant-pb-mattn
+Build ID: 9c4667be7dd93c67eb1071f5be3c18c93b0f5b22
+Type: inuse_space
+Time: 2026-12-24 07:09:52 UTC
+Showing nodes accounting for 4324.33kB, 100% of 4324.33kB total
+Showing top 25 nodes out of 63
+      flat  flat%   sum%        cum   cum%
+ 1762.94kB 40.77% 40.77%  1762.94kB 40.77%  runtime/pprof.StartCPUProfile
+     513kB 11.86% 52.63%      513kB 11.86%  runtime.mallocgc
+  512.16kB 11.84% 64.47%   512.16kB 11.84%  encoding/json/jsontext.NewDecoder (inline)
+  512.12kB 11.84% 76.32%   512.12kB 11.84%  net/http.(*routingIndex).addPattern (inline)
+  512.05kB 11.84% 88.16%   512.05kB 11.84%  context.(*cancelCtx).Done
+  512.05kB 11.84%   100%   512.05kB 11.84%  github.com/pocketbase/pocketbase/core.(*BaseApp).initLogger.func4
+         0     0%   100%   512.05kB 11.84%  database/sql.(*DB).connectionOpener
+         0     0%   100%   512.16kB 11.84%  encoding/json.NewDecoder
+         0     0%   100%   512.12kB 11.84%  github.com/pocketbase/pocketbase.(*PocketBase).Execute.func1
+         0     0%   100%   512.16kB 11.84%  github.com/pocketbase/pocketbase/apis.BodyLimit.func1
+         0     0%   100%   512.16kB 11.84%  github.com/pocketbase/pocketbase/apis.CORS.func1
+         0     0%   100%   512.12kB 11.84%  github.com/pocketbase/pocketbase/apis.Serve
+         0     0%   100%   512.12kB 11.84%  github.com/pocketbase/pocketbase/apis.Serve.func5
+         0     0%   100%   512.16kB 11.84%  github.com/pocketbase/pocketbase/apis.activityLogger.func1
+         0     0%   100%   512.12kB 11.84%  github.com/pocketbase/pocketbase/apis.bindUIExtensions.func1
+         0     0%   100%   512.16kB 11.84%  github.com/pocketbase/pocketbase/apis.loadAuthToken.func1
+         0     0%   100%   512.16kB 11.84%  github.com/pocketbase/pocketbase/apis.panicRecover.func1
+         0     0%   100%   512.16kB 11.84%  github.com/pocketbase/pocketbase/apis.rateLimit.func1
+         0     0%   100%   512.16kB 11.84%  github.com/pocketbase/pocketbase/apis.securityHeaders.func1
+         0     0%   100%   512.16kB 11.84%  github.com/pocketbase/pocketbase/apis.superuserIPsWhitelist.func1
+         0     0%   100%   512.16kB 11.84%  github.com/pocketbase/pocketbase/apis.wwwRedirect.func1
+         0     0%   100%   512.12kB 11.84%  github.com/pocketbase/pocketbase/cmd.NewServeCommand.func1
+         0     0%   100%   512.12kB 11.84%  github.com/pocketbase/pocketbase/core.(*BaseApp).registerBaseHooks.func3
+         0     0%   100%  1024.28kB 23.69%  github.com/pocketbase/pocketbase/tools/hook.(*Event).Next (partial-inline)
+         0     0%   100%  1024.28kB 23.69%  github.com/pocketbase/pocketbase/tools/hook.(*Hook[go.shape.*uint8]).Trigger

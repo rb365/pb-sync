@@ -24,8 +24,11 @@ drivers=(
 	"zombiezen|0|zombiezen_sqlite"
 )
 
-rm -rf "$out" "$work"
-mkdir -p "$out" "$work"
+# Rewrite the JSON/text results and leave any pprof artifacts in place.
+mkdir -p "$out"
+rm -f "$out"/*.json "$out"/*.txt
+rm -rf "$work"
+mkdir -p "$work"
 
 time_cmd() {
 	local start end

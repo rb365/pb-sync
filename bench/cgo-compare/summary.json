@@ -1,207 +1,506 @@
 {
-  "pureGo": {
-    "driver": "modernc.org/sqlite",
-    "cgoEnabled": false,
-    "cleanBuildMs": 23593.9,
-    "incrementalRebuildMs": 106.3,
-    "binaryBytes": 27181216,
-    "coldStartMs": {
-      "trials": [
-        64.737,
-        54.848,
-        63.292,
-        54.244,
-        54.658
-      ],
-      "median": 54.848
-    },
-    "bench": {
+  "drivers": {
+    "modernc": {
+      "driver": "modernc.org/sqlite",
+      "cgoEnabled": false,
+      "cleanBuildMs": 23907.2,
+      "incrementalRebuildMs": 121.4,
+      "binaryBytes": 27607200,
       "coldStartMs": {
         "trials": [
-          48.595,
-          48.311,
-          42.845
+          63.131,
+          53.276,
+          52.931,
+          53.165,
+          53.033
         ],
-        "median": 48.311,
-        "min": 42.845,
-        "max": 48.595
+        "median": 53.165
       },
-      "idleRSSBytes": {
-        "trials": [
-          28704768,
-          28602368,
-          28958720
-        ],
-        "median": 28704768,
-        "min": 28602368,
-        "max": 28958720
-      },
-      "latencyP50Ms": {
-        "trials": [
-          1.47,
-          1.386,
-          1.386
-        ],
-        "median": 1.386,
-        "min": 1.386,
-        "max": 1.47
-      },
-      "latencyP95Ms": {
-        "trials": [
-          2.156,
-          2.012,
-          2.019
-        ],
-        "median": 2.019,
-        "min": 2.012,
-        "max": 2.156
-      },
-      "burstAckPerSec": {
-        "trials": [
-          372.8990896982821,
-          374.06418254665476,
-          378.10923815838515
-        ],
-        "median": 374.06418254665476,
-        "min": 372.8990896982821,
-        "max": 378.10923815838515
-      },
-      "burstVisiblePerSec": {
-        "trials": [
-          372.318805553198,
-          373.48639740112804,
-          377.54269963288425
-        ],
-        "median": 373.48639740112804,
-        "min": 372.318805553198,
-        "max": 377.54269963288425
-      },
-      "initialLoadQueryMs": {
-        "trials": [
-          25.186,
-          24.909,
-          25.304
-        ],
-        "median": 25.186,
-        "min": 24.909,
-        "max": 25.304
-      },
-      "reconnectQueryMs": {
-        "trials": [
-          10.8,
-          10.494,
-          10.641
-        ],
-        "median": 10.641,
-        "min": 10.494,
-        "max": 10.8
+      "bench": {
+        "coldStartMs": {
+          "trials": [
+            43.071,
+            42.824,
+            42.601
+          ],
+          "median": 42.824,
+          "min": 42.601,
+          "max": 43.071
+        },
+        "idleRSSBytes": {
+          "trials": [
+            29511680,
+            30076928,
+            29282304
+          ],
+          "median": 29511680,
+          "min": 29282304,
+          "max": 30076928
+        },
+        "latencyP50Ms": {
+          "trials": [
+            1.424,
+            1.457,
+            1.534
+          ],
+          "median": 1.457,
+          "min": 1.424,
+          "max": 1.534
+        },
+        "latencyP95Ms": {
+          "trials": [
+            1.972,
+            2.038,
+            2.212
+          ],
+          "median": 2.038,
+          "min": 1.972,
+          "max": 2.212
+        },
+        "burstAckPerSec": {
+          "trials": [
+            366.59237216448236,
+            365.48279814934307,
+            363.51867162437014
+          ],
+          "median": 365.48279814934307,
+          "min": 363.51867162437014,
+          "max": 366.59237216448236
+        },
+        "burstVisiblePerSec": {
+          "trials": [
+            366.1073579879718,
+            364.88142849952504,
+            363.0369419882915
+          ],
+          "median": 364.88142849952504,
+          "min": 363.0369419882915,
+          "max": 366.1073579879718
+        },
+        "initialLoadQueryMs": {
+          "trials": [
+            24.932,
+            25.606,
+            25.534
+          ],
+          "median": 25.534,
+          "min": 24.932,
+          "max": 25.606
+        },
+        "reconnectQueryMs": {
+          "trials": [
+            11.251,
+            11.07,
+            11.324
+          ],
+          "median": 11.251,
+          "min": 11.07,
+          "max": 11.324
+        }
       }
     },
-    "hardware": {
-      "uname": "Linux cursor 6.12.120+ #1 SMP PREEMPT_DYNAMIC Wed Dec 23 00:59:52 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
-      "cpu": "Intel(R) Xeon(R) Processor",
-      "ncpu": 4,
-      "memTotal": "16387336 kB"
-    },
-    "go": "go1.27.3"
-  },
-  "cgo": {
-    "driver": "github.com/mattn/go-sqlite3",
-    "cgoEnabled": true,
-    "cleanBuildMs": 42328.5,
-    "incrementalRebuildMs": 104.5,
-    "binaryBytes": 24753368,
-    "coldStartMs": {
-      "trials": [
-        56.949,
-        53.927,
-        53.959,
-        55.2,
-        54.43
-      ],
-      "median": 54.43
-    },
-    "bench": {
+    "mattn": {
+      "driver": "github.com/mattn/go-sqlite3",
+      "cgoEnabled": true,
+      "cleanBuildMs": 41724.3,
+      "incrementalRebuildMs": 112.3,
+      "binaryBytes": 25173208,
       "coldStartMs": {
         "trials": [
-          38.021,
-          37.782,
-          43.582
+          54.956,
+          52.351,
+          52.934,
+          43.39,
+          43.272
         ],
-        "median": 38.021,
-        "min": 37.782,
-        "max": 43.582
+        "median": 52.351
       },
-      "idleRSSBytes": {
+      "bench": {
+        "coldStartMs": {
+          "trials": [
+            37.557,
+            37.224,
+            37.598
+          ],
+          "median": 37.557,
+          "min": 37.224,
+          "max": 37.598
+        },
+        "idleRSSBytes": {
+          "trials": [
+            28753920,
+            28884992,
+            28844032
+          ],
+          "median": 28844032,
+          "min": 28753920,
+          "max": 28884992
+        },
+        "latencyP50Ms": {
+          "trials": [
+            1.221,
+            1.2,
+            1.206
+          ],
+          "median": 1.206,
+          "min": 1.2,
+          "max": 1.221
+        },
+        "latencyP95Ms": {
+          "trials": [
+            1.742,
+            1.656,
+            1.831
+          ],
+          "median": 1.742,
+          "min": 1.656,
+          "max": 1.831
+        },
+        "burstAckPerSec": {
+          "trials": [
+            433.8091039097858,
+            442.7400752025452,
+            440.35321878358417
+          ],
+          "median": 440.35321878358417,
+          "min": 433.8091039097858,
+          "max": 442.7400752025452
+        },
+        "burstVisiblePerSec": {
+          "trials": [
+            433.1975248263065,
+            442.12554860408136,
+            439.6572155539359
+          ],
+          "median": 439.6572155539359,
+          "min": 433.1975248263065,
+          "max": 442.12554860408136
+        },
+        "initialLoadQueryMs": {
+          "trials": [
+            21.627,
+            21.866,
+            22.057
+          ],
+          "median": 21.866,
+          "min": 21.627,
+          "max": 22.057
+        },
+        "reconnectQueryMs": {
+          "trials": [
+            10.093,
+            9.966,
+            9.456
+          ],
+          "median": 9.966,
+          "min": 9.456,
+          "max": 10.093
+        }
+      }
+    },
+    "ncruces": {
+      "driver": "github.com/ncruces/go-sqlite3",
+      "cgoEnabled": false,
+      "cleanBuildMs": 20843.2,
+      "incrementalRebuildMs": 98.2,
+      "binaryBytes": 29597856,
+      "coldStartMs": {
         "trials": [
-          28131328,
-          27860992,
-          28024832
+          53.157,
+          52.958,
+          53.285,
+          53.137,
+          52.768
         ],
-        "median": 28024832,
-        "min": 27860992,
-        "max": 28131328
+        "median": 53.137
       },
-      "latencyP50Ms": {
+      "bench": {
+        "coldStartMs": {
+          "trials": [
+            42.66,
+            42.641,
+            43.914
+          ],
+          "median": 42.66,
+          "min": 42.641,
+          "max": 43.914
+        },
+        "idleRSSBytes": {
+          "trials": [
+            30154752,
+            29941760,
+            29896704
+          ],
+          "median": 29941760,
+          "min": 29896704,
+          "max": 30154752
+        },
+        "latencyP50Ms": {
+          "trials": [
+            1.332,
+            1.332,
+            1.348
+          ],
+          "median": 1.332,
+          "min": 1.332,
+          "max": 1.348
+        },
+        "latencyP95Ms": {
+          "trials": [
+            1.886,
+            1.905,
+            1.895
+          ],
+          "median": 1.895,
+          "min": 1.886,
+          "max": 1.905
+        },
+        "burstAckPerSec": {
+          "trials": [
+            397.07313958102895,
+            393.91986174534736,
+            397.52019666453083
+          ],
+          "median": 397.07313958102895,
+          "min": 393.91986174534736,
+          "max": 397.52019666453083
+        },
+        "burstVisiblePerSec": {
+          "trials": [
+            396.32735724191986,
+            393.34043800566076,
+            397.0033017244082
+          ],
+          "median": 396.32735724191986,
+          "min": 393.34043800566076,
+          "max": 397.0033017244082
+        },
+        "initialLoadQueryMs": {
+          "trials": [
+            23.581,
+            23.203,
+            23.42
+          ],
+          "median": 23.42,
+          "min": 23.203,
+          "max": 23.581
+        },
+        "reconnectQueryMs": {
+          "trials": [
+            9.702,
+            10.208,
+            9.707
+          ],
+          "median": 9.707,
+          "min": 9.702,
+          "max": 10.208
+        }
+      }
+    },
+    "tailscale": {
+      "driver": "github.com/tailscale/sqlite",
+      "cgoEnabled": true,
+      "cleanBuildMs": 47602.2,
+      "incrementalRebuildMs": 109.6,
+      "binaryBytes": 25193808,
+      "coldStartMs": {
         "trials": [
-          1.161,
-          1.131,
-          1.156
+          52.992,
+          53.235,
+          53.95,
+          53.113,
+          52.752
         ],
-        "median": 1.156,
-        "min": 1.131,
-        "max": 1.161
+        "median": 53.113
       },
-      "latencyP95Ms": {
+      "bench": {
+        "coldStartMs": {
+          "trials": [
+            42.859,
+            42.838,
+            42.624
+          ],
+          "median": 42.838,
+          "min": 42.624,
+          "max": 42.859
+        },
+        "idleRSSBytes": {
+          "trials": [
+            28893184,
+            28983296,
+            28594176
+          ],
+          "median": 28893184,
+          "min": 28594176,
+          "max": 28983296
+        },
+        "latencyP50Ms": {
+          "trials": [
+            1.214,
+            1.236,
+            1.275
+          ],
+          "median": 1.236,
+          "min": 1.214,
+          "max": 1.275
+        },
+        "latencyP95Ms": {
+          "trials": [
+            1.764,
+            1.803,
+            1.965
+          ],
+          "median": 1.803,
+          "min": 1.764,
+          "max": 1.965
+        },
+        "burstAckPerSec": {
+          "trials": [
+            422.59557946277545,
+            431.50353677472583,
+            408.9991224559818
+          ],
+          "median": 422.59557946277545,
+          "min": 408.9991224559818,
+          "max": 431.50353677472583
+        },
+        "burstVisiblePerSec": {
+          "trials": [
+            421.97876534323444,
+            430.7997941721297,
+            408.3799023433462
+          ],
+          "median": 421.97876534323444,
+          "min": 408.3799023433462,
+          "max": 430.7997941721297
+        },
+        "initialLoadQueryMs": {
+          "trials": [
+            22.337,
+            21.687,
+            21.524
+          ],
+          "median": 21.687,
+          "min": 21.524,
+          "max": 22.337
+        },
+        "reconnectQueryMs": {
+          "trials": [
+            9.486,
+            10.164,
+            9.889
+          ],
+          "median": 9.889,
+          "min": 9.486,
+          "max": 10.164
+        }
+      }
+    },
+    "zombiezen": {
+      "driver": "zombiezen.com/go/sqlite",
+      "cgoEnabled": false,
+      "cleanBuildMs": 22829.1,
+      "incrementalRebuildMs": 114.7,
+      "binaryBytes": 28004512,
+      "coldStartMs": {
         "trials": [
-          1.702,
-          1.636,
-          1.767
+          53.026,
+          53.045,
+          52.981,
+          52.737,
+          52.561
         ],
-        "median": 1.702,
-        "min": 1.636,
-        "max": 1.767
+        "median": 52.981
       },
-      "burstAckPerSec": {
-        "trials": [
-          453.4042305326973,
-          450.71116716742114,
-          442.57814394718525
-        ],
-        "median": 450.71116716742114,
-        "min": 442.57814394718525,
-        "max": 453.4042305326973
-      },
-      "burstVisiblePerSec": {
-        "trials": [
-          452.69543071341883,
-          450.04595765809034,
-          441.8630731051713
-        ],
-        "median": 450.04595765809034,
-        "min": 441.8630731051713,
-        "max": 452.69543071341883
-      },
-      "initialLoadQueryMs": {
-        "trials": [
-          21.448,
-          21.346,
-          21.255
-        ],
-        "median": 21.346,
-        "min": 21.255,
-        "max": 21.448
-      },
-      "reconnectQueryMs": {
-        "trials": [
-          10.058,
-          9.414,
-          10.371
-        ],
-        "median": 10.058,
-        "min": 9.414,
-        "max": 10.371
+      "bench": {
+        "coldStartMs": {
+          "trials": [
+            38.286,
+            43.182,
+            42.823
+          ],
+          "median": 42.823,
+          "min": 38.286,
+          "max": 43.182
+        },
+        "idleRSSBytes": {
+          "trials": [
+            29962240,
+            30117888,
+            30109696
+          ],
+          "median": 30109696,
+          "min": 29962240,
+          "max": 30117888
+        },
+        "latencyP50Ms": {
+          "trials": [
+            1.211,
+            1.216,
+            1.294
+          ],
+          "median": 1.216,
+          "min": 1.211,
+          "max": 1.294
+        },
+        "latencyP95Ms": {
+          "trials": [
+            1.734,
+            1.795,
+            1.941
+          ],
+          "median": 1.795,
+          "min": 1.734,
+          "max": 1.941
+        },
+        "burstAckPerSec": {
+          "trials": [
+            447.90397833079254,
+            448.5208704300647,
+            434.14796459440856
+          ],
+          "median": 447.90397833079254,
+          "min": 434.14796459440856,
+          "max": 448.5208704300647
+        },
+        "burstVisiblePerSec": {
+          "trials": [
+            447.30251467614085,
+            447.83885276268404,
+            433.4820064343564
+          ],
+          "median": 447.30251467614085,
+          "min": 433.4820064343564,
+          "max": 447.83885276268404
+        },
+        "initialLoadQueryMs": {
+          "trials": [
+            22.008,
+            21.606,
+            21.011
+          ],
+          "median": 21.606,
+          "min": 21.011,
+          "max": 22.008
+        },
+        "reconnectQueryMs": {
+          "trials": [
+            9.832,
+            9.83,
+            9.947
+          ],
+          "median": 9.832,
+          "min": 9.83,
+          "max": 9.947
+        }
       }
     }
-  }
+  },
+  "hardware": {
+    "uname": "Linux cursor 6.12.120+ #1 SMP PREEMPT_DYNAMIC Wed Dec 23 00:59:52 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "ncpu": 4,
+    "memTotal": "16387336 kB"
+  },
+  "go": "go1.27.3"
 }

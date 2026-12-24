@@ -1,0 +1,32 @@
+File: instant-pb-modernc
+Build ID: 82aa68efc0abbcef8f1ab53ecf58eb66e1a64cfb
+Type: inuse_space
+Time: 2026-12-24 07:09:19 UTC
+Showing nodes accounting for 5281.61kB, 100% of 5281.61kB total
+Showing top 25 nodes out of 57
+      flat  flat%   sum%        cum   cum%
+ 1536.07kB 29.08% 29.08%  1536.07kB 29.08%  modernc.org/sqlite.(*conn).columnText
+ 1184.27kB 22.42% 51.51%  1184.27kB 22.42%  runtime/pprof.StartCPUProfile
+     513kB  9.71% 61.22%      513kB  9.71%  runtime.mallocgc
+  512.16kB  9.70% 70.92%   512.16kB  9.70%  encoding/json/jsontext.NewDecoder (inline)
+  512.05kB  9.70% 80.61%   512.05kB  9.70%  github.com/pocketbase/pocketbase/core.(*BaseApp).initLogger.func4
+  512.05kB  9.69% 90.31%   512.05kB  9.69%  github.com/gabriel-vasile/mimetype.newMIME (inline)
+  512.01kB  9.69%   100%  2048.21kB 38.78%  github.com/vassili/instant-pb/internal/store.(*exec).valueIndex
+         0     0%   100%  1536.07kB 29.08%  database/sql.(*Rows).Next
+         0     0%   100%  1536.07kB 29.08%  database/sql.(*Rows).Next.func1
+         0     0%   100%  1536.07kB 29.08%  database/sql.(*Rows).nextLocked
+         0     0%   100%   512.16kB  9.70%  encoding/json.NewDecoder
+         0     0%   100%   512.05kB  9.69%  github.com/gabriel-vasile/mimetype.init
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/apis.BodyLimit.func1
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/apis.CORS.func1
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/apis.activityLogger.func1
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/apis.loadAuthToken.func1
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/apis.panicRecover.func1
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/apis.rateLimit.func1
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/apis.securityHeaders.func1
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/apis.superuserIPsWhitelist.func1
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/apis.wwwRedirect.func1
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/tools/hook.(*Event).Next (partial-inline)
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/tools/hook.(*Hook[go.shape.*uint8]).Trigger
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/tools/hook.(*Hook[go.shape.*uint8]).Trigger.func1
+         0     0%   100%  2560.23kB 48.47%  github.com/pocketbase/pocketbase/tools/router.(*Router[go.shape.*uint8]).loadMux.func1
