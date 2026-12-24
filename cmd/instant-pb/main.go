@@ -11,6 +11,7 @@ import (
 
 	"github.com/pocketbase/pocketbase"
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/osutils"
 	"github.com/vassili/instant-pb/internal/demo"
 	"github.com/vassili/instant-pb/internal/perm"
 	"github.com/vassili/instant-pb/internal/realtime"
@@ -20,7 +21,10 @@ import (
 func main() {
 	os.Args = withDefaults(os.Args)
 
-	app := pocketbase.New()
+	app := pocketbase.NewWithConfig(pocketbase.Config{
+		DefaultDev: osutils.IsProbablyGoRun(),
+		DBConnect:  pocketBaseDBConnect(),
+	})
 	app.OnServe().BindFunc(func(se *core.ServeEvent) error {
 		// The installer only prints a URL; it does not block listen. Skip it
 		// so a headless bench can cold-start without a superuser prompt.

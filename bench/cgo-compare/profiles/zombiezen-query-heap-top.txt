@@ -1,0 +1,32 @@
+File: instant-pb-zombiezen
+Build ID: 28a409cc340ba1e6b05099cbd0feae88a379edd1
+Type: inuse_space
+Time: 2026-12-24 07:11:31 UTC
+Showing nodes accounting for 5831.19kB, 100% of 5831.19kB total
+Showing top 25 nodes out of 90
+      flat  flat%   sum%        cum   cum%
+ 1569.70kB 26.92% 26.92%  1569.70kB 26.92%  regexp/syntax.(*compiler).inst (inline)
+ 1184.27kB 20.31% 47.23%  1184.27kB 20.31%  runtime/pprof.StartCPUProfile
+  516.01kB  8.85% 56.08%   516.01kB  8.85%  runtime/pprof.(*profMap).lookup
+     513kB  8.80% 64.87%      513kB  8.80%  runtime.mallocgc
+  512.05kB  8.78% 73.66%   512.05kB  8.78%  context.(*cancelCtx).Done
+  512.05kB  8.78% 82.44%   512.05kB  8.78%  github.com/coder/websocket.(*Conn).timeoutLoop
+  512.05kB  8.78% 91.22%   512.05kB  8.78%  github.com/pocketbase/pocketbase/core.(*BaseApp).initLogger.func4
+  512.05kB  8.78%   100%   512.05kB  8.78%  github.com/gabriel-vasile/mimetype.newMIME (inline)
+         0     0%   100%   512.05kB  8.78%  database/sql.(*DB).connectionOpener
+         0     0%   100%   544.67kB  9.34%  github.com/asaskevich/govalidator.init
+         0     0%   100%   512.05kB  8.78%  github.com/gabriel-vasile/mimetype.init
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/dbx.(*DB).Transactional
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/ozzo-validation/v4.(*inlineRule).Validate
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/ozzo-validation/v4.Validate
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/ozzo-validation/v4.ValidateStruct (inline)
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/ozzo-validation/v4.ValidateStructWithContext
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/pocketbase.(*PocketBase).Execute
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/pocketbase.(*PocketBase).Start
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/pocketbase.NewWithConfig.func1
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/pocketbase/core.(*BaseApp).AuxRunInTransaction
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/pocketbase/core.(*BaseApp).Bootstrap
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/pocketbase/core.(*BaseApp).Bootstrap.func1
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/pocketbase/core.(*BaseApp).RunInTransaction
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/pocketbase/core.(*BaseApp).RunSystemMigrations (inline)
+         0     0%   100%   512.69kB  8.79%  github.com/pocketbase/pocketbase/core.(*BaseApp).Save

@@ -1,0 +1,34 @@
+File: instant-pb-mattn
+Build ID: 9c4667be7dd93c67eb1071f5be3c18c93b0f5b22
+Type: cpu
+Time: 2026-12-24 07:09:40 UTC
+Duration: 12s, Total samples = 9.78s (81.50%)
+Showing nodes accounting for 6.03s, 61.66% of 9.78s total
+Dropped 322 nodes (cum <= 0.05s)
+Showing top 25 nodes out of 233
+      flat  flat%   sum%        cum   cum%
+     2.53s 25.87% 25.87%      2.73s 27.91%  runtime.cgocall
+     0.43s  4.40% 30.27%      0.43s  4.40%  internal/runtime/maps.memHashAES
+     0.28s  2.86% 33.13%      0.40s  4.09%  runtime.tryDeferToSpanScan
+     0.27s  2.76% 35.89%      1.28s 13.09%  runtime.mapaccess2_faststr
+     0.24s  2.45% 38.34%      0.24s  2.45%  sync/atomic.(*Int64).CompareAndSwap
+     0.21s  2.15% 40.49%      0.21s  2.15%  internal/runtime/maps.ctrlGroup.matchH2 (inline)
+     0.21s  2.15% 42.64%      0.21s  2.15%  memeqbody
+     0.16s  1.64% 44.27%      0.23s  2.35%  runtime.mallocgcSmallScanNoHeaderSC2
+     0.14s  1.43% 45.71%      0.16s  1.64%  github.com/vassili/instant-pb/internal/store.cmpNumbers
+     0.13s  1.33% 47.03%      0.20s  2.04%  encoding/json/jsontext.(*decoderState).reset
+     0.13s  1.33% 48.36%      1.77s 18.10%  github.com/vassili/instant-pb/internal/store.(*exec).sortLimit.func3
+     0.13s  1.33% 49.69%      0.13s  1.33%  internal/runtime/atomic.(*Uint32).CompareAndSwap (inline)
+     0.13s  1.33% 51.02%      0.13s  1.33%  internal/sync.(*Mutex).Unlock
+     0.10s  1.02% 52.04%      0.15s  1.53%  runtime.mallocgcSmallScanNoHeaderSC5
+     0.10s  1.02% 53.07%      0.11s  1.12%  runtime.typePointers.next
+     0.09s  0.92% 53.99%      0.09s  0.92%  github.com/vassili/instant-pb/internal/store.firstVal (inline)
+     0.09s  0.92% 54.91%      0.09s  0.92%  internal/runtime/gc/scan.scanSpanPackedAVX512
+     0.09s  0.92% 55.83%      0.09s  0.92%  internal/runtime/maps.(*groupReference).key (inline)
+     0.09s  0.92% 56.75%      0.09s  0.92%  runtime.futex
+     0.09s  0.92% 57.67%      0.17s  1.74%  runtime.mallocgcTinySC2
+     0.09s  0.92% 58.59%      0.09s  0.92%  runtime.memclrNoHeapPointers
+     0.09s  0.92% 59.51%      0.09s  0.92%  runtime.spanClass.sizeclass (inline)
+     0.07s  0.72% 60.22%      0.23s  2.35%  github.com/vassili/instant-pb/internal/store.compareOrderValues
+     0.07s  0.72% 60.94%      0.07s  0.72%  runtime.mallocgcSmallScanNoHeaderSC3
+     0.07s  0.72% 61.66%      0.44s  4.50%  runtime.scanObject

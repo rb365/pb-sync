@@ -1,0 +1,33 @@
+File: instant-pb-tailscale
+Build ID: d37d956c65ea9fcc98da12b6b2c9161dfa4ea2e8
+Type: alloc_space
+Time: 2026-12-24 07:10:46 UTC
+Showing nodes accounting for 4379.66MB, 95.46% of 4587.97MB total
+Dropped 274 nodes (cum <= 22.94MB)
+Showing top 25 nodes out of 96
+      flat  flat%   sum%        cum   cum%
+ 1105.34MB 24.09% 24.09%  1105.34MB 24.09%  encoding/json/jsontext.NewDecoder (inline)
+  648.14MB 14.13% 38.22%     2838MB 61.86%  github.com/vassili/instant-pb/internal/store.(*exec).valueIndex
+  375.54MB  8.19% 46.40%   375.54MB  8.19%  encoding/json/v2.JoinOptions (inline)
+  358.65MB  7.82% 54.22%   606.16MB 13.21%  github.com/vassili/instant-pb/internal/store.scanEntities
+  353.02MB  7.69% 61.92%   353.02MB  7.69%  database/sql.convertAssignRows
+  285.01MB  6.21% 68.13%   285.01MB  6.21%  github.com/tailscale/sqlite.(*rows).Next
+  214.01MB  4.66% 72.79%   214.01MB  4.66%  encoding/json/jsontext.(*decoderState).fetch
+  166.01MB  3.62% 76.41%   166.01MB  3.62%  bytes.NewReader (inline)
+  151.51MB  3.30% 79.71%  1256.84MB 27.39%  encoding/json.NewDecoder
+  128.31MB  2.80% 82.51%  4036.27MB 87.98%  github.com/vassili/instant-pb/internal/store.(*exec).run
+  101.70MB  2.22% 84.73%   427.79MB  9.32%  github.com/vassili/instant-pb/internal/store.(*exec).loadTriples
+   72.03MB  1.57% 86.30%   229.56MB  5.00%  github.com/vassili/instant-pb/internal/store.loadAttrs
+      61MB  1.33% 87.63%       61MB  1.33%  reflect.unsafe_New
+   56.02MB  1.22% 88.85%    57.52MB  1.25%  github.com/vassili/instant-pb/internal/store.(*attrIndex).put
+   55.01MB  1.20% 90.05%    55.01MB  1.20%  github.com/vassili/instant-pb/internal/store.joinResult (inline)
+   52.50MB  1.14% 91.19%    52.50MB  1.14%  encoding/json.init.0.func2
+      45MB  0.98% 92.17%  2091.42MB 45.58%  github.com/vassili/instant-pb/internal/store.decodeNormalized
+   42.27MB  0.92% 93.09%    42.27MB  0.92%  github.com/vassili/instant-pb/internal/realtime.(*sliceWriter).Write
+   40.50MB  0.88% 93.98%  2131.92MB 46.47%  github.com/vassili/instant-pb/internal/store.DecodeStored (inline)
+   24.58MB  0.54% 94.51%    24.58MB  0.54%  slices.Grow[go.shape.[]uint8,go.shape.uint8] (inline)
+   20.51MB  0.45% 94.96%    46.01MB  1.00%  github.com/vassili/instant-pb/internal/store.parseObject
+   10.50MB  0.23% 95.19%    34.01MB  0.74%  database/sql.(*DB).queryDC
+    5.50MB  0.12% 95.31%    29.50MB  0.64%  github.com/vassili/instant-pb/internal/store.(*runner).writeTriple
+    3.50MB 0.076% 95.38%  4378.74MB 95.44%  github.com/vassili/instant-pb/internal/realtime.(*Hub).fanout
+    3.50MB 0.076% 95.46%  4566.28MB 99.53%  github.com/vassili/instant-pb/internal/realtime.(*Hub).onTransact

@@ -38,64 +38,104 @@ func main() {
 	bin := flag.String("bin", "./instant-pb", "path to the instant-pb binary")
 	port := flag.Int("port", 18457, "port for the bench server")
 	repo := flag.String("repo", ".", "repository root for docs and bench output")
+	attach := flag.Bool("attach", false, "use an already running server instead of starting -bin")
+	workload := flag.String("workload", "full", "full, burst, or query")
+	loops := flag.Int("loops", 1, "repeat burst or query when profiling")
 	flag.Parse()
 
-	absBin, err := filepath.Abs(*bin)
-	if err != nil {
-		fatal(err)
+	if *loops < 1 {
+		fatal(fmt.Errorf("loops must be >= 1"))
 	}
-	info, err := os.Stat(absBin)
-	if err != nil {
-		fatal(err)
+	switch *workload {
+	case "full", "burst", "query":
+	default:
+		fatal(fmt.Errorf("workload must be full, burst, or query"))
 	}
+
 	absRepo, err := filepath.Abs(*repo)
 	if err != nil {
 		fatal(err)
 	}
 
-	dir, err := os.MkdirTemp("", "instant-pb-bench-")
-	if err != nil {
-		fatal(err)
-	}
-	defer os.RemoveAll(dir)
-
-	logPath := filepath.Join(absRepo, "bench", "server.log")
-	logFile, err := os.Create(logPath)
-	if err != nil {
-		fatal(err)
-	}
-	defer logFile.Close()
-
-	cmd := exec.Command(absBin, "serve", "--http", fmt.Sprintf("127.0.0.1:%d", *port), "--dir", dir)
-	serverCmd = cmd
-	cmd.Stdout = logFile
-	cmd.Stderr = logFile
-	started := time.Now()
-	if err := cmd.Start(); err != nil {
-		fatal(err)
-	}
-	defer func() {
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
-			_, _ = cmd.Process.Wait()
+	var infoSize int64
+	var cold time.Duration
+	var rss int64
+	if !*attach {
+		absBin, err := filepath.Abs(*bin)
+		if err != nil {
+			fatal(err)
 		}
-	}()
+		info, err := os.Stat(absBin)
+		if err != nil {
+			fatal(err)
+		}
+		infoSize = info.Size()
 
-	healthURL := fmt.Sprintf("http://127.0.0.1:%d/_instant/health", *port)
-	cold, err := waitHealth(healthURL, started, 30*time.Second)
-	if err != nil {
-		fatal(fmt.Errorf("cold start: %w", err))
+		dir, err := os.MkdirTemp("", "instant-pb-bench-")
+		if err != nil {
+			fatal(err)
+		}
+		defer os.RemoveAll(dir)
+
+		logPath := filepath.Join(absRepo, "bench", "server.log")
+		logFile, err := os.Create(logPath)
+		if err != nil {
+			fatal(err)
+		}
+		defer logFile.Close()
+
+		cmd := exec.Command(absBin, "serve", "--http", fmt.Sprintf("127.0.0.1:%d", *port), "--dir", dir)
+		serverCmd = cmd
+		cmd.Stdout = logFile
+		cmd.Stderr = logFile
+		started := time.Now()
+		if err := cmd.Start(); err != nil {
+			fatal(err)
+		}
+		defer func() {
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+				_, _ = cmd.Process.Wait()
+			}
+		}()
+
+		healthURL := fmt.Sprintf("http://127.0.0.1:%d/_instant/health", *port)
+		cold, err = waitHealth(healthURL, started, 30*time.Second)
+		if err != nil {
+			fatal(fmt.Errorf("cold start: %w", err))
+		}
+		fmt.Printf("cold start %s\n", cold)
+		time.Sleep(time.Second)
+		rss, err = readRSS(cmd.Process.Pid)
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Printf("idle rss %d bytes\n", rss)
+	} else {
+		healthURL := fmt.Sprintf("http://127.0.0.1:%d/_instant/health", *port)
+		if _, err := waitHealth(healthURL, time.Now(), 30*time.Second); err != nil {
+			fatal(fmt.Errorf("attach health: %w", err))
+		}
 	}
-	fmt.Printf("cold start %s\n", cold)
-	time.Sleep(time.Second)
-	rss, err := readRSS(cmd.Process.Pid)
-	if err != nil {
-		fatal(err)
-	}
-	fmt.Printf("idle rss %d bytes\n", rss)
 
 	base := fmt.Sprintf("ws://127.0.0.1:%d/runtime/session", *port)
 	hw := hardware()
+
+	if *workload == "burst" {
+		for i := 1; i <= *loops; i++ {
+			fmt.Printf("burst loop %d/%d: 1000 messages\n", i, *loops)
+			ack, visible := must2(burst(base, 1000))
+			fmt.Printf("burst ack %s visible %s\n", ack, visible)
+		}
+		return
+	}
+	if *workload == "query" {
+		fmt.Println("query profile: seed 5000, then newest 120")
+		if err := queryLoop(base, 5000, 120, *loops); err != nil {
+			fatal(err)
+		}
+		return
+	}
 
 	fmt.Println("latency: 200 sequential writes")
 	p50, p95 := must2(latency(base, 200))
@@ -116,7 +156,7 @@ func main() {
 	report := map[string]any{
 		"hardware":     hw,
 		"go":           runtime.Version(),
-		"binaryBytes":  info.Size(),
+		"binaryBytes":  infoSize,
 		"idleRSSBytes": rss,
 		"coldStartMs":  ms(cold),
 		"latency": map[string]any{
@@ -166,7 +206,7 @@ func main() {
 	if err := os.WriteFile(filepath.Join(absRepo, "bench", "last-run.json"), raw, 0o644); err != nil {
 		fatal(err)
 	}
-	md := renderMarkdown(report, info.Size(), rss, cold, p50, p95, ack, visible, load, catchup, hw)
+	md := renderMarkdown(report, infoSize, rss, cold, p50, p95, ack, visible, load, catchup, hw)
 	if err := os.WriteFile(filepath.Join(absRepo, "docs", "RESULTS.md"), []byte(md), 0o644); err != nil {
 		fatal(err)
 	}
@@ -668,6 +708,85 @@ func initialLoad(base string, total, limit int) (loadResult, error) {
 	}, nil
 }
 
+func queryLoop(base string, total, limit, loops int) error {
+	appID := uuid.NewString()
+	schema := newSchema()
+	writer, err := dial(base, appID)
+	if err != nil {
+		return err
+	}
+	defer writer.close()
+	if err := writer.transact(schema.steps()); err != nil {
+		return err
+	}
+	const batch = 100
+	var last string
+	for off := 0; off < total; off += batch {
+		steps := make([]any, 0, batch*3)
+		n := batch
+		if off+n > total {
+			n = total - off
+		}
+		for i := 0; i < n; i++ {
+			eid := uuid.NewString()
+			last = eid
+			created := off + i + 1
+			steps = append(steps, messageSteps(schema, eid, created)...)
+		}
+		if err := writer.transact(steps); err != nil {
+			return fmt.Errorf("seed %d: %w", off, err)
+		}
+	}
+
+	reader, err := dial(base, appID)
+	if err != nil {
+		return err
+	}
+	defer reader.close()
+	fmt.Println("query-ready")
+
+	q := query(limit)
+	for i := 1; i <= loops; i++ {
+		qStart := time.Now()
+		raw, err := reader.roundTrip(func(b []byte) bool {
+			return bytes.Contains(b, []byte(`"op":"add-query-ok"`))
+		}, 30*time.Second, func() error {
+			return reader.send(map[string]any{
+				"op":              "add-query",
+				"q":               q,
+				"client-event-id": uuid.NewString(),
+			})
+		})
+		elapsed := time.Since(qStart)
+		if err != nil {
+			return err
+		}
+		rows, err := countIDTriples(raw, schema.idAttr)
+		if err != nil {
+			return err
+		}
+		if rows != limit {
+			return fmt.Errorf("expected %d id triples, got %d", limit, rows)
+		}
+		if !bytes.Contains(raw, []byte(last)) {
+			return fmt.Errorf("newest id %s missing from the first page", last)
+		}
+		if _, err := reader.roundTrip(func(b []byte) bool {
+			return bytes.Contains(b, []byte(`"op":"remove-query-ok"`))
+		}, 15*time.Second, func() error {
+			return reader.send(map[string]any{
+				"op":              "remove-query",
+				"q":               q,
+				"client-event-id": uuid.NewString(),
+			})
+		}); err != nil {
+			return err
+		}
+		fmt.Printf("  query loop %d/%d %s rows %d\n", i, loops, elapsed, rows)
+	}
+	return nil
+}
+
 func reconnect(base string, missed int) (loadResult, error) {
 	appID := uuid.NewString()
 	schema := newSchema()
@@ -830,7 +949,7 @@ SQLite stays at `+"`synchronous=NORMAL`"+`. Sync was not turned off.
 
 | Measurement | Result |
 | --- | --- |
-| Binary size (`+"`-ldflags \"-s -w\"`"+`, CGO disabled) | %s (%d bytes) |
+| Binary size (`+"`-ldflags \"-s -w\"`"+`) | %s (%d bytes) |
 | Idle RSS | %s (%d bytes) |
 | Cold start to first `+"`GET /_instant/health`"+` | %s |
 | Write to second client, p50 (n=200) | %s |

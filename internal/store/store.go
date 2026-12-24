@@ -5,19 +5,18 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/vassili/instant-pb/internal/id"
-
-	_ "modernc.org/sqlite"
 )
 
 // Store is the triples database for one PocketBase process.
 // Methods are safe for concurrent use. A process-wide mutex keeps a query
 // from observing a half-applied transaction.
 type Store struct {
-	db *sql.DB
+	db storeDB
 	mu sync.Mutex
 }
 
@@ -30,13 +29,10 @@ func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)"
-	db, err := sql.Open("sqlite", dsn)
+	db, err := openStoreDB(path)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
 	s := &Store{db: db}
 	if err := s.init(); err != nil {
 		_ = db.Close()
@@ -46,7 +42,7 @@ func Open(path string) (*Store, error) {
 }
 
 func (s *Store) init() error {
-	if _, err := s.db.Exec(schemaSQL); err != nil {
+	if err := s.db.ExecScript(schemaSQL); err != nil {
 		return err
 	}
 	var mode string
@@ -61,6 +57,32 @@ func (s *Store) init() error {
 	}
 	if _, err := s.db.Exec(`PRAGMA foreign_keys=ON`); err != nil {
 		return err
+	}
+	return s.checkPragmas(mode)
+}
+
+func (s *Store) checkPragmas(journalMode string) error {
+	if !strings.EqualFold(journalMode, "wal") {
+		return errf("validation-failed", "journal_mode=%s, want wal", journalMode)
+	}
+	var synchronous, busyTimeout, foreignKeys int
+	if err := s.db.QueryRow(`PRAGMA synchronous`).Scan(&synchronous); err != nil {
+		return err
+	}
+	if err := s.db.QueryRow(`PRAGMA busy_timeout`).Scan(&busyTimeout); err != nil {
+		return err
+	}
+	if err := s.db.QueryRow(`PRAGMA foreign_keys`).Scan(&foreignKeys); err != nil {
+		return err
+	}
+	if synchronous != 1 {
+		return errf("validation-failed", "synchronous=%d, want 1 (NORMAL)", synchronous)
+	}
+	if busyTimeout != 5000 {
+		return errf("validation-failed", "busy_timeout=%d, want 5000", busyTimeout)
+	}
+	if foreignKeys != 1 {
+		return errf("validation-failed", "foreign_keys=%d, want 1", foreignKeys)
 	}
 	return nil
 }
@@ -225,9 +247,9 @@ func nullString(s string) any {
 }
 
 type rowQuery interface {
-	Query(query string, args ...any) (*sql.Rows, error)
-	QueryRow(query string, args ...any) *sql.Row
-	Exec(query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (storeRows, error)
+	QueryRow(query string, args ...any) storeRow
+	Exec(query string, args ...any) (storeResult, error)
 }
 
 func loadAttrs(q rowQuery, appID string) (*attrIndex, error) {

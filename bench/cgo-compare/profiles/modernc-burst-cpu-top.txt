@@ -1,0 +1,34 @@
+File: instant-pb-modernc
+Build ID: 82aa68efc0abbcef8f1ab53ecf58eb66e1a64cfb
+Type: cpu
+Time: 2026-12-24 07:08:48 UTC
+Duration: 18s, Total samples = 19.82s (110.10%)
+Showing nodes accounting for 8.51s, 42.94% of 19.82s total
+Dropped 723 nodes (cum <= 0.10s)
+Showing top 25 nodes out of 399
+      flat  flat%   sum%        cum   cum%
+     1.06s  5.35%  5.35%      4.70s 23.71%  modernc.org/sqlite/lib._sqlite3VdbeExec
+     0.92s  4.64%  9.99%      1.28s  6.46%  modernc.org/libc.Xpthread_mutex_lock
+     0.72s  3.63% 13.62%      0.72s  3.63%  internal/sync.(*Mutex).Unlock (inline)
+     0.64s  3.23% 16.85%      0.64s  3.23%  internal/runtime/syscall/linux.Syscall6
+     0.39s  1.97% 18.82%      0.39s  1.97%  internal/runtime/maps.memHashAES
+     0.38s  1.92% 20.74%      0.83s  4.19%  modernc.org/sqlite/lib._sqlite3BtreeTableMoveto
+     0.37s  1.87% 22.60%      0.62s  3.13%  runtime.tryDeferToSpanScan
+     0.29s  1.46% 24.07%      0.50s  2.52%  runtime.mallocgcSmallScanNoHeaderSC2
+     0.29s  1.46% 25.53%      1.08s  5.45%  runtime.mapaccess2_faststr
+     0.28s  1.41% 26.94%      0.28s  1.41%  modernc.org/sqlite/lib._btreeParseCellPtrIndex
+     0.28s  1.41% 28.36%      0.28s  1.41%  runtime.futex
+     0.28s  1.41% 29.77%      0.39s  1.97%  sync.(*Mutex).Lock (inline)
+     0.27s  1.36% 31.13%      0.27s  1.36%  runtime.memmove
+     0.26s  1.31% 32.44%      0.96s  4.84%  modernc.org/libc.Xpthread_mutex_unlock
+     0.25s  1.26% 33.70%      0.68s  3.43%  runtime.scanObject
+     0.22s  1.11% 34.81%      0.22s  1.11%  memeqbody
+     0.22s  1.11% 35.92%      0.22s  1.11%  sync/atomic.(*Int64).CompareAndSwap
+     0.20s  1.01% 36.93%      0.33s  1.66%  encoding/json/jsontext.(*decoderState).reset
+     0.19s  0.96% 37.89%      0.19s  0.96%  cmpbody
+     0.19s  0.96% 38.85%      0.19s  0.96%  runtime.typePointers.next
+     0.18s  0.91% 39.76%      1.56s  7.87%  github.com/vassili/instant-pb/internal/store.(*exec).sortLimit.func3
+     0.17s  0.86% 40.62%      0.17s  0.86%  internal/runtime/maps.ctrlGroup.matchH2 (inline)
+     0.16s  0.81% 41.42%      0.16s  0.81%  runtime.memclrNoHeapPointers
+     0.15s  0.76% 42.18%      5.42s 27.35%  database/sql.(*Rows).nextLocked
+     0.15s  0.76% 42.94%      0.31s  1.56%  modernc.org/sqlite/lib._sqlite3VdbeRecordCompareWithSkip

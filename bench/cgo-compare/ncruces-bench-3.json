@@ -1,0 +1,47 @@
+{
+  "binaryBytes": 29597856,
+  "burst": {
+    "ackMs": 2515.595,
+    "ackPerSec": 397.52019666453083,
+    "n": 1000,
+    "visibleMs": 2518.87,
+    "visiblePerSec": 397.0033017244082
+  },
+  "coldStartMs": 43.914,
+  "go": "go1.27.3",
+  "hardware": {
+    "uname": "Linux cursor 6.12.120+ #1 SMP PREEMPT_DYNAMIC Wed Dec 23 00:59:52 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "ncpu": 4,
+    "memTotal": "16387336 kB"
+  },
+  "idleRSSBytes": 29896704,
+  "initialLoad": {
+    "dialMs": 24.332,
+    "limit": 120,
+    "payloadBytes": 39841,
+    "queryMs": 23.42,
+    "returned": 120,
+    "seeded": 5000
+  },
+  "latency": {
+    "n": 200,
+    "p50Ms": 1.348,
+    "p95Ms": 1.895
+  },
+  "notes": [
+    "Go protocol client, not the JavaScript SDK. The SDK path is e2e/run.ts.",
+    "SQLite synchronous=NORMAL. Sync was not disabled.",
+    "Catch-up is a fresh add-query of the newest rows, not an oplog replay.",
+    "Order key is the numeric createdAt attribute.",
+    "Idle RSS is VmRSS one second after the first healthy response, before the load phases.",
+    "Cold start is process start until GET /_instant/health returns 200, including PocketBase migrations.",
+    "Initial load and reconnect dial times include the websocket handshake and init."
+  ],
+  "reconnect": {
+    "dialMs": 10.437,
+    "missed": 500,
+    "queryMs": 9.707,
+    "returned": 500
+  }
+}

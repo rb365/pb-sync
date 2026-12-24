@@ -25,6 +25,7 @@ The example chat is a separate Vite dev server (`npm run dev`, port 47331). It i
 
 1. Install Go 1.27 or newer. PocketBase v0.40 requires it. CGO is not required (`modernc.org/sqlite`).
 2. `CGO_ENABLED=0 go build -ldflags "-s -w" -o instant-pb ./cmd/instant-pb`
+   Optional CGO driver: `CGO_ENABLED=1 go build -tags 'cgo_sqlite,no_default_driver' -ldflags "-s -w" -o instant-pb ./cmd/instant-pb`
 3. `./instant-pb`  
    Listens on `0.0.0.0:8457` and writes `./pb_data`. `./instant-pb serve --http 127.0.0.1:8457 --dir ./pb_data` is the same thing with explicit flags.
 4. `npm install` then `npm run dev` for the chat. Open `http://127.0.0.1:47331`. The page uses app id `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`, which the server seeds with channels, profiles, messages, and `#general`.

@@ -1,0 +1,12 @@
+burst loop 1/6: 1000 messages
+burst ack 2.752482181s visible 2.756620152s
+burst loop 2/6: 1000 messages
+burst ack 2.681063062s visible 2.68521944s
+burst loop 3/6: 1000 messages
+burst ack 2.732998911s visible 2.737543687s
+burst loop 4/6: 1000 messages
+burst ack 2.721784122s visible 2.725429109s
+burst loop 5/6: 1000 messages
+burst ack 2.655969447s visible 2.660279531s
+burst loop 6/6: 1000 messages
+burst ack 2.725791356s visible 2.730154516s

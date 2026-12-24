@@ -2,7 +2,6 @@ package store
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
 	"regexp"
 	"sort"
@@ -267,7 +266,7 @@ func (e *exec) entitiesByIDs(etype string, ids map[string]struct{}) ([]entity, e
 	return out, nil
 }
 
-func scanEntities(rows *sql.Rows) ([]entity, error) {
+func scanEntities(rows storeRows) ([]entity, error) {
 	var out []entity
 	for rows.Next() {
 		var en entity

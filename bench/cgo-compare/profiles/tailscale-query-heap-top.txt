@@ -1,0 +1,32 @@
+File: instant-pb-tailscale
+Build ID: d37d956c65ea9fcc98da12b6b2c9161dfa4ea2e8
+Type: inuse_space
+Time: 2026-12-24 07:10:59 UTC
+Showing nodes accounting for 4797.08kB, 100% of 4797.08kB total
+Showing top 25 nodes out of 57
+      flat  flat%   sum%        cum   cum%
+ 1538.23kB 32.07% 32.07%  1538.23kB 32.07%  runtime.mallocgc
+ 1184.27kB 24.69% 56.75%  1184.27kB 24.69%  runtime/pprof.StartCPUProfile
+ 1048.38kB 21.85% 78.61%  1048.38kB 21.85%  github.com/vassili/instant-pb/internal/store.(*exec).valueIndex
+ 1026.19kB 21.39%   100%  1026.19kB 21.39%  regexp/syntax.(*compiler).inst (inline)
+         0     0%   100%   513.50kB 10.70%  github.com/asaskevich/govalidator.init
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/apis.BodyLimit.func1
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/apis.CORS.func1
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/apis.activityLogger.func1
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/apis.loadAuthToken.func1
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/apis.panicRecover.func1
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/apis.rateLimit.func1
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/apis.securityHeaders.func1
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/apis.superuserIPsWhitelist.func1
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/apis.wwwRedirect.func1
+         0     0%   100%   512.69kB 10.69%  github.com/pocketbase/pocketbase/core.init
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/tools/hook.(*Event).Next (partial-inline)
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/tools/hook.(*Hook[go.shape.*uint8]).Trigger
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/tools/hook.(*Hook[go.shape.*uint8]).Trigger.func1
+         0     0%   100%  1048.38kB 21.85%  github.com/pocketbase/pocketbase/tools/router.(*Router[go.shape.*uint8]).loadMux.func1
+         0     0%   100%  1048.38kB 21.85%  github.com/vassili/instant-pb/internal/realtime.(*Hub).Session
+         0     0%   100%  1048.38kB 21.85%  github.com/vassili/instant-pb/internal/realtime.(*Hub).onAddQuery
+         0     0%   100%  1048.38kB 21.85%  github.com/vassili/instant-pb/internal/realtime.(*Hub).onMessage
+         0     0%   100%  1048.38kB 21.85%  github.com/vassili/instant-pb/internal/store.(*Store).Query
+         0     0%   100%  1048.38kB 21.85%  github.com/vassili/instant-pb/internal/store.(*exec).eval
+         0     0%   100%  1048.38kB 21.85%  github.com/vassili/instant-pb/internal/store.(*exec).run

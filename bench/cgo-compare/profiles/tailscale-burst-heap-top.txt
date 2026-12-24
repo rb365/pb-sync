@@ -1,0 +1,32 @@
+File: instant-pb-tailscale
+Build ID: d37d956c65ea9fcc98da12b6b2c9161dfa4ea2e8
+Type: inuse_space
+Time: 2026-12-24 07:10:46 UTC
+Showing nodes accounting for 3765.77kB, 100% of 3765.77kB total
+Showing top 25 nodes out of 35
+      flat  flat%   sum%        cum   cum%
+ 1184.27kB 31.45% 31.45%  1184.27kB 31.45%  runtime/pprof.StartCPUProfile
+  525.43kB 13.95% 45.40%   525.43kB 13.95%  golang.org/x/net/html.map.init.1
+  516.01kB 13.70% 59.10%   516.01kB 13.70%  runtime/pprof.(*profMap).lookup
+     515kB 13.68% 72.78%      515kB 13.68%  regexp/syntax.(*compiler).inst (inline)
+     513kB 13.62% 86.40%      513kB 13.62%  runtime.mallocgc
+  512.05kB 13.60%   100%   512.05kB 13.60%  context.(*cancelCtx).Done
+         0     0%   100%   512.05kB 13.60%  database/sql.(*DB).connectionOpener
+         0     0%   100%      515kB 13.68%  github.com/pocketbase/pocketbase/tools/dbutils.init
+         0     0%   100%   525.43kB 13.95%  golang.org/x/net/html.init
+         0     0%   100%  1184.27kB 31.45%  net/http.(*ServeMux).ServeHTTP
+         0     0%   100%  1184.27kB 31.45%  net/http.(*conn).serve
+         0     0%   100%  1184.27kB 31.45%  net/http.HandlerFunc.ServeHTTP
+         0     0%   100%  1184.27kB 31.45%  net/http.serverHandler.ServeHTTP
+         0     0%   100%  1184.27kB 31.45%  net/http/pprof.Profile
+         0     0%   100%      515kB 13.68%  regexp.Compile (inline)
+         0     0%   100%      515kB 13.68%  regexp.MustCompile
+         0     0%   100%      515kB 13.68%  regexp.compile
+         0     0%   100%      515kB 13.68%  regexp/syntax.(*compiler).compile
+         0     0%   100%      515kB 13.68%  regexp/syntax.(*compiler).rune
+         0     0%   100%      515kB 13.68%  regexp/syntax.Compile
+         0     0%   100%      513kB 13.62%  runtime.allocm
+         0     0%   100%  1040.43kB 27.63%  runtime.doInit (inline)
+         0     0%   100%  1040.43kB 27.63%  runtime.doInit1
+         0     0%   100%  1040.43kB 27.63%  runtime.main
+         0     0%   100%      513kB 13.62%  runtime.mstart
