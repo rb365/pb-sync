@@ -1,0 +1,6 @@
+pid 20034 bin /home/user/pbsync/turso-eval/bin/pbsrv-fork-turso sha256 738d042364202a0a
+env TURSO_GO_USE_SYSTEM_LIBRARY=1 TURSO_GO_LIBRARY_DIR=/home/user/pbsync/turso-eval/lib-native
+mapped /home/user/pbsync/turso-eval/lib-native/libturso_sync_sdk_kit.so sha256 cd4e97d40357aa97
+pb_data: auxiliary.db auxiliary.db-wal data.db data.db-wal 
+2026/11/30 20:36:43 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+peak rss kB 213828

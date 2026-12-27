@@ -1,0 +1,42 @@
+r1 lib=portable writebench -engine turso -journal wal -synchronous NORMAL -writers 1 : 10368 tx/s
+r1 lib=portable writebench -engine turso -journal wal -synchronous NORMAL -writers 10 : 5682 tx/s
+r1 lib=portable writebench -engine turso -journal mvcc -synchronous NORMAL -writers 10 : 16047 tx/s
+r1 lib=portable wpturso turso mode=wal sync=NORMAL lean=false conc=1 log=trigger prepare=true | 820 writes/s  [sha256[:16]=ed83ab1bf770ce16]
+r1 lib=portable wpturso turso mode=mvcc sync=NORMAL lean=false conc=8 log=rowid prepare=true | 1757 writes/s  [sha256[:16]=ed83ab1bf770ce16]
+lib=portable c-portable-def r1 | writes/s=1110.0 | ack p50 19.29 p99 131.34 ms | server cpu 23.70s = 1207 us/write | run 543 commit 263 hooks 8 wait 27540 us/call, calls/tx 1.00, loop 68 us/entry, entries/iter 2.0 | peak rss 213 MB | turso lib-portable/libturso_sync_sdk_kit.so ed83ab1bf770ce16 bridge=cgo opt=9/9
+lib=portable c-portable-gc32 r1 | writes/s=2083.2 | ack p50 12.73 p99 40.05 ms | server cpu 13.09s = 658 us/write | run 373 commit 93 hooks 4 wait 4723 us/call, calls/tx 14.62, loop 27 us/entry, entries/iter 29.4 | peak rss 216 MB | turso lib-portable/libturso_sync_sdk_kit.so ed83ab1bf770ce16 bridge=cgo opt=9/9
+r1 lib=native writebench -engine turso -journal wal -synchronous NORMAL -writers 1 : 11114 tx/s
+r1 lib=native writebench -engine turso -journal wal -synchronous NORMAL -writers 10 : 6874 tx/s
+r1 lib=native writebench -engine turso -journal mvcc -synchronous NORMAL -writers 10 : 15080 tx/s
+r1 lib=native wpturso turso mode=wal sync=NORMAL lean=false conc=1 log=trigger prepare=true | 799 writes/s  [sha256[:16]=cd4e97d40357aa97]
+r1 lib=native wpturso turso mode=mvcc sync=NORMAL lean=false conc=8 log=rowid prepare=true | 1537 writes/s  [sha256[:16]=cd4e97d40357aa97]
+lib=native c-native-def r1 | writes/s=1146.3 | ack p50 18.92 p99 124.98 ms | server cpu 22.90s = 1153 us/write | run 527 commit 248 hooks 8 wait 26614 us/call, calls/tx 1.00, loop 67 us/entry, entries/iter 2.0 | peak rss 211 MB | turso lib-native/libturso_sync_sdk_kit.so cd4e97d40357aa97 bridge=cgo opt=9/9
+lib=native c-native-gc32 r1 | writes/s=1950.7 | ack p50 14.26 p99 40.01 ms | server cpu 14.30s = 715 us/write | run 408 commit 95 hooks 4 wait 5846 us/call, calls/tx 15.38, loop 29 us/entry, entries/iter 30.9 | peak rss 214 MB | turso lib-native/libturso_sync_sdk_kit.so cd4e97d40357aa97 bridge=cgo opt=9/9
+r2 lib=portable writebench -engine turso -journal wal -synchronous NORMAL -writers 1 : 10130 tx/s
+r2 lib=portable writebench -engine turso -journal wal -synchronous NORMAL -writers 10 : 5941 tx/s
+r2 lib=portable writebench -engine turso -journal mvcc -synchronous NORMAL -writers 10 : 15596 tx/s
+r2 lib=portable wpturso turso mode=wal sync=NORMAL lean=false conc=1 log=trigger prepare=true | 768 writes/s  [sha256[:16]=ed83ab1bf770ce16]
+r2 lib=portable wpturso turso mode=mvcc sync=NORMAL lean=false conc=8 log=rowid prepare=true | 1663 writes/s  [sha256[:16]=ed83ab1bf770ce16]
+lib=portable c-portable-def r2 | writes/s=1103.4 | ack p50 19.88 p99 130.54 ms | server cpu 23.97s = 1222 us/write | run 555 commit 250 hooks 9 wait 27681 us/call, calls/tx 1.00, loop 70 us/entry, entries/iter 2.0 | peak rss 213 MB | turso lib-portable/libturso_sync_sdk_kit.so ed83ab1bf770ce16 bridge=cgo opt=9/9
+lib=portable c-portable-gc32 r2 | writes/s=2035.3 | ack p50 12.75 p99 40.15 ms | server cpu 13.43s = 672 us/write | run 385 commit 94 hooks 4 wait 5041 us/call, calls/tx 14.80, loop 28 us/entry, entries/iter 29.7 | peak rss 224 MB | turso lib-portable/libturso_sync_sdk_kit.so ed83ab1bf770ce16 bridge=cgo opt=9/9
+r2 lib=native writebench -engine turso -journal wal -synchronous NORMAL -writers 1 : 10918 tx/s
+r2 lib=native writebench -engine turso -journal wal -synchronous NORMAL -writers 10 : 5707 tx/s
+r2 lib=native writebench -engine turso -journal mvcc -synchronous NORMAL -writers 10 : 14287 tx/s
+r2 lib=native wpturso turso mode=wal sync=NORMAL lean=false conc=1 log=trigger prepare=true | 852 writes/s  [sha256[:16]=cd4e97d40357aa97]
+r2 lib=native wpturso turso mode=mvcc sync=NORMAL lean=false conc=8 log=rowid prepare=true | 1662 writes/s  [sha256[:16]=cd4e97d40357aa97]
+lib=native c-native-def r2 | writes/s=1111.9 | ack p50 19.43 p99 126.09 ms | server cpu 23.78s = 1217 us/write | run 543 commit 257 hooks 8 wait 27422 us/call, calls/tx 1.00, loop 69 us/entry, entries/iter 2.0 | peak rss 209 MB | turso lib-native/libturso_sync_sdk_kit.so cd4e97d40357aa97 bridge=cgo opt=9/9
+lib=native c-native-gc32 r2 | writes/s=2122.4 | ack p50 12.24 p99 37.25 ms | server cpu 12.98s = 649 us/write | run 367 commit 94 hooks 4 wait 4996 us/call, calls/tx 15.11, loop 28 us/entry, entries/iter 30.4 | peak rss 214 MB | turso lib-native/libturso_sync_sdk_kit.so cd4e97d40357aa97 bridge=cgo opt=9/9
+r3 lib=portable writebench -engine turso -journal wal -synchronous NORMAL -writers 1 : 10841 tx/s
+r3 lib=portable writebench -engine turso -journal wal -synchronous NORMAL -writers 10 : 6450 tx/s
+r3 lib=portable writebench -engine turso -journal mvcc -synchronous NORMAL -writers 10 : 15925 tx/s
+r3 lib=portable wpturso turso mode=wal sync=NORMAL lean=false conc=1 log=trigger prepare=true | 838 writes/s  [sha256[:16]=ed83ab1bf770ce16]
+r3 lib=portable wpturso turso mode=mvcc sync=NORMAL lean=false conc=8 log=rowid prepare=true | 1684 writes/s  [sha256[:16]=ed83ab1bf770ce16]
+lib=portable c-portable-def r3 | writes/s=1162.0 | ack p50 18.89 p99 121.24 ms | server cpu 22.64s = 1154 us/write | run 522 commit 242 hooks 8 wait 26213 us/call, calls/tx 1.00, loop 68 us/entry, entries/iter 2.0 | peak rss 216 MB | turso lib-portable/libturso_sync_sdk_kit.so ed83ab1bf770ce16 bridge=cgo opt=9/9
+lib=portable c-portable-gc32 r3 | writes/s=2105.0 | ack p50 12.50 p99 38.74 ms | server cpu 13.06s = 656 us/write | run 372 commit 88 hooks 4 wait 4597 us/call, calls/tx 14.54, loop 27 us/entry, entries/iter 29.3 | peak rss 218 MB | turso lib-portable/libturso_sync_sdk_kit.so ed83ab1bf770ce16 bridge=cgo opt=9/9
+r3 lib=native writebench -engine turso -journal wal -synchronous NORMAL -writers 1 : 11729 tx/s
+r3 lib=native writebench -engine turso -journal wal -synchronous NORMAL -writers 10 : 5898 tx/s
+r3 lib=native writebench -engine turso -journal mvcc -synchronous NORMAL -writers 10 : 15313 tx/s
+r3 lib=native wpturso turso mode=wal sync=NORMAL lean=false conc=1 log=trigger prepare=true | 833 writes/s  [sha256[:16]=cd4e97d40357aa97]
+r3 lib=native wpturso turso mode=mvcc sync=NORMAL lean=false conc=8 log=rowid prepare=true | 1735 writes/s  [sha256[:16]=cd4e97d40357aa97]
+lib=native c-native-def r3 | writes/s=1137.0 | ack p50 18.82 p99 129.96 ms | server cpu 22.61s = 1143 us/write | run 525 commit 253 hooks 8 wait 26826 us/call, calls/tx 1.00, loop 67 us/entry, entries/iter 2.0 | peak rss 212 MB | turso lib-native/libturso_sync_sdk_kit.so cd4e97d40357aa97 bridge=cgo opt=9/9
+lib=native c-native-gc32 r3 | writes/s=2011.8 | ack p50 13.13 p99 42.12 ms | server cpu 13.57s = 693 us/write | run 388 commit 94 hooks 4 wait 5075 us/call, calls/tx 14.63, loop 28 us/entry, entries/iter 29.4 | peak rss 211 MB | turso lib-native/libturso_sync_sdk_kit.so cd4e97d40357aa97 bridge=cgo opt=9/9

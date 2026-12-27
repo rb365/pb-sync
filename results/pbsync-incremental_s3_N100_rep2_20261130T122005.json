@@ -1,0 +1,124 @@
+{
+  "system": "pbsync-incremental",
+  "scenario": "s3",
+  "rep": 2,
+  "started": "2026-11-30T12:20:05.478575166Z",
+  "sizes": {
+    "A": 500,
+    "C": 200,
+    "K": 8,
+    "M": 100,
+    "N": 100,
+    "R": 20,
+    "S1_writers": 4,
+    "T": 30,
+    "W": 100,
+    "X": 2000
+  },
+  "machine": {
+    "cpus": 4,
+    "go": "go1.24.7",
+    "nofile": 20000,
+    "shared_with_loadgen": true
+  },
+  "server_info": {
+    "seed_args": "seed --dev=false --dir=/tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/bench-work/run-pbsync-incremental-s3-27288/pb_data --agents=500 --conversations=200 --messages=100",
+    "seed_time": "472.913617ms",
+    "serve_args": "serve --dev=false --http=127.0.0.1:18090 --dir=/tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/bench-work/run-pbsync-incremental-s3-27288/pb_data --sync=on --mode=incremental --rules=join"
+  },
+  "server_pids": {
+    "server": 27305
+  },
+  "login_seconds": 2.082,
+  "idle_wait_pre_s": 1.502,
+  "idle_pre_ok": true,
+  "load": {
+    "name": "load",
+    "seconds": 0.185,
+    "server_cpu_s": {
+      "server": 0.21,
+      "total": 0.21
+    },
+    "loadgen_cpu_s": 0.183,
+    "reader_bytes": 8096884,
+    "bytes_per_client": 80968.84,
+    "errors": 0
+  },
+  "idle_wait_s": 1.502,
+  "idle_ok": true,
+  "rss_idle_bytes": {
+    "server": 72245248,
+    "total": 72245248
+  },
+  "rss_peak_sampled_bytes": {
+    "server": 72634368,
+    "total": 72634368
+  },
+  "rss_hwm_bytes": {
+    "server": 78745600,
+    "total": 78745600
+  },
+  "phases": [
+    {
+      "name": "load",
+      "seconds": 0.185,
+      "server_cpu_s": {
+        "server": 0.21,
+        "total": 0.21
+      },
+      "loadgen_cpu_s": 0.183,
+      "reader_bytes": 8096884,
+      "bytes_per_client": 80968.84,
+      "errors": 0
+    },
+    {
+      "name": "s3-writes-while-disconnected",
+      "seconds": 0.149,
+      "server_cpu_s": {
+        "server": 0.2,
+        "total": 0.2
+      },
+      "loadgen_cpu_s": 0.018,
+      "reader_bytes": 0,
+      "bytes_per_client": 0,
+      "errors": 0
+    },
+    {
+      "name": "s3-reconnect",
+      "seconds": 0.08,
+      "server_cpu_s": {
+        "server": 0.14,
+        "total": 0.14
+      },
+      "loadgen_cpu_s": 0.095,
+      "reader_bytes": 2202598,
+      "bytes_per_client": 22025.98,
+      "errors": 0
+    }
+  ],
+  "writes": {
+    "attempted": 100,
+    "ok": 100,
+    "failed": 0,
+    "ack_latency_ms": {
+      "count": 100,
+      "p50": 1.339,
+      "p95": 1.785,
+      "p99": 2.272,
+      "max": 14.992,
+      "mean": 1.485
+    }
+  },
+  "deliveries": {
+    "expected": 10000,
+    "received": 10000,
+    "missing": 0,
+    "clients_incomplete": 0,
+    "total_distinct_seen": 10000
+  },
+  "current_seconds": 0.08,
+  "bytes_per_client": 22025.98,
+  "server_cpu_s": 0.14,
+  "loadgen_cpu_s": 0.095,
+  "loadgen_cpu_total_s": 0.386
+}

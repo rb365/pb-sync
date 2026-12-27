@@ -1,0 +1,197 @@
+=== RUN   TestDifferential
+=== RUN   TestDifferential/rerun/seed1
+seeded 6 agents, 7 conversations (6 open), 35 messages in 89ms
+2026/11/30 20:23:02 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (230 with several writes), 1382 write ops, 15 shared subscriptions for 16 client subscriptions
+=== RUN   TestDifferential/rerun/seed2
+seeded 6 agents, 7 conversations (6 open), 35 messages in 77ms
+2026/11/30 20:23:06 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (218 with several writes), 1309 write ops, 15 shared subscriptions for 17 client subscriptions
+=== RUN   TestDifferential/rerun/seed3
+seeded 6 agents, 7 conversations (6 open), 35 messages in 84ms
+2026/11/30 20:23:09 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (236 with several writes), 1494 write ops, 15 shared subscriptions for 18 client subscriptions
+=== RUN   TestDifferential/rerun-noindex/seed1
+seeded 6 agents, 7 conversations (6 open), 35 messages in 76ms
+2026/11/30 20:23:13 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (230 with several writes), 1382 write ops, 15 shared subscriptions for 16 client subscriptions
+=== RUN   TestDifferential/rerun-noindex/seed2
+seeded 6 agents, 7 conversations (6 open), 35 messages in 81ms
+2026/11/30 20:23:17 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (218 with several writes), 1309 write ops, 15 shared subscriptions for 17 client subscriptions
+=== RUN   TestDifferential/rerun-noindex/seed3
+seeded 6 agents, 7 conversations (6 open), 35 messages in 80ms
+2026/11/30 20:23:20 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (236 with several writes), 1494 write ops, 15 shared subscriptions for 18 client subscriptions
+=== RUN   TestDifferential/incremental/seed1
+seeded 6 agents, 7 conversations (6 open), 35 messages in 79ms
+2026/11/30 20:23:24 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (230 with several writes), 1382 write ops, 15 shared subscriptions for 16 client subscriptions
+=== RUN   TestDifferential/incremental/seed2
+seeded 6 agents, 7 conversations (6 open), 35 messages in 77ms
+2026/11/30 20:23:26 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (218 with several writes), 1309 write ops, 15 shared subscriptions for 17 client subscriptions
+=== RUN   TestDifferential/incremental/seed3
+seeded 6 agents, 7 conversations (6 open), 35 messages in 78ms
+2026/11/30 20:23:29 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (236 with several writes), 1494 write ops, 15 shared subscriptions for 18 client subscriptions
+=== RUN   TestDifferential/incremental-noindex/seed1
+seeded 6 agents, 7 conversations (6 open), 35 messages in 76ms
+2026/11/30 20:23:31 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (230 with several writes), 1382 write ops, 15 shared subscriptions for 16 client subscriptions
+=== RUN   TestDifferential/incremental-noindex/seed2
+seeded 6 agents, 7 conversations (6 open), 35 messages in 78ms
+2026/11/30 20:23:34 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (218 with several writes), 1309 write ops, 15 shared subscriptions for 17 client subscriptions
+=== RUN   TestDifferential/incremental-noindex/seed3
+seeded 6 agents, 7 conversations (6 open), 35 messages in 81ms
+2026/11/30 20:23:37 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (236 with several writes), 1494 write ops, 15 shared subscriptions for 18 client subscriptions
+=== RUN   TestDifferential/incremental-verify/seed1
+seeded 6 agents, 7 conversations (6 open), 35 messages in 76ms
+2026/11/30 20:23:40 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (230 with several writes), 1382 write ops, 15 shared subscriptions for 16 client subscriptions
+=== RUN   TestDifferential/incremental-verify/seed2
+seeded 6 agents, 7 conversations (6 open), 35 messages in 83ms
+2026/11/30 20:23:48 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (218 with several writes), 1309 write ops, 15 shared subscriptions for 17 client subscriptions
+=== RUN   TestDifferential/incremental-verify/seed3
+seeded 6 agents, 7 conversations (6 open), 35 messages in 79ms
+2026/11/30 20:23:56 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (236 with several writes), 1494 write ops, 15 shared subscriptions for 18 client subscriptions
+=== RUN   TestDifferential/incremental-verify-noindex/seed1
+seeded 6 agents, 7 conversations (6 open), 35 messages in 79ms
+2026/11/30 20:24:04 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (230 with several writes), 1382 write ops, 15 shared subscriptions for 16 client subscriptions
+=== RUN   TestDifferential/incremental-verify-noindex/seed2
+seeded 6 agents, 7 conversations (6 open), 35 messages in 77ms
+2026/11/30 20:24:12 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (218 with several writes), 1309 write ops, 15 shared subscriptions for 17 client subscriptions
+=== RUN   TestDifferential/incremental-verify-noindex/seed3
+seeded 6 agents, 7 conversations (6 open), 35 messages in 84ms
+2026/11/30 20:24:20 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (236 with several writes), 1494 write ops, 15 shared subscriptions for 18 client subscriptions
+--- PASS: TestDifferential (86.80s)
+    --- PASS: TestDifferential/rerun/seed1 (3.72s)
+    --- PASS: TestDifferential/rerun/seed2 (3.43s)
+    --- PASS: TestDifferential/rerun/seed3 (4.00s)
+    --- PASS: TestDifferential/rerun-noindex/seed1 (3.50s)
+    --- PASS: TestDifferential/rerun-noindex/seed2 (3.36s)
+    --- PASS: TestDifferential/rerun-noindex/seed3 (3.61s)
+    --- PASS: TestDifferential/incremental/seed1 (2.68s)
+    --- PASS: TestDifferential/incremental/seed2 (2.54s)
+    --- PASS: TestDifferential/incremental/seed3 (2.78s)
+    --- PASS: TestDifferential/incremental-noindex/seed1 (2.77s)
+    --- PASS: TestDifferential/incremental-noindex/seed2 (2.68s)
+    --- PASS: TestDifferential/incremental-noindex/seed3 (2.92s)
+    --- PASS: TestDifferential/incremental-verify/seed1 (8.26s)
+    --- PASS: TestDifferential/incremental-verify/seed2 (7.80s)
+    --- PASS: TestDifferential/incremental-verify/seed3 (8.16s)
+    --- PASS: TestDifferential/incremental-verify-noindex/seed1 (8.00s)
+    --- PASS: TestDifferential/incremental-verify-noindex/seed2 (7.89s)
+    --- PASS: TestDifferential/incremental-verify-noindex/seed3 (8.71s)
+=== RUN   TestIndexLockstep
+=== RUN   TestIndexLockstep/incremental/seed4
+seeded 6 agents, 7 conversations (6 open), 35 messages in 84ms
+2026/11/30 20:24:29 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+seeded 6 agents, 7 conversations (6 open), 35 messages in 83ms
+2026/11/30 20:24:29 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (230 with several writes), 1416 write ops, 15 shared subscriptions for 14 client subscriptions
+    diff_test.go:450: 250 batches (230 with several writes), 1416 write ops, 15 shared subscriptions for 14 client subscriptions
+=== RUN   TestIndexLockstep/incremental/seed5
+seeded 6 agents, 7 conversations (6 open), 35 messages in 79ms
+2026/11/30 20:24:35 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+seeded 6 agents, 7 conversations (6 open), 35 messages in 79ms
+2026/11/30 20:24:35 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (234 with several writes), 1440 write ops, 15 shared subscriptions for 17 client subscriptions
+    diff_test.go:450: 250 batches (234 with several writes), 1440 write ops, 15 shared subscriptions for 17 client subscriptions
+=== RUN   TestIndexLockstep/rerun/seed4
+seeded 6 agents, 7 conversations (6 open), 35 messages in 85ms
+2026/11/30 20:24:40 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+seeded 6 agents, 7 conversations (6 open), 35 messages in 78ms
+2026/11/30 20:24:41 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (230 with several writes), 1416 write ops, 15 shared subscriptions for 14 client subscriptions
+    diff_test.go:450: 250 batches (230 with several writes), 1416 write ops, 15 shared subscriptions for 14 client subscriptions
+=== RUN   TestIndexLockstep/rerun/seed5
+seeded 6 agents, 7 conversations (6 open), 35 messages in 83ms
+2026/11/30 20:24:49 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+seeded 6 agents, 7 conversations (6 open), 35 messages in 78ms
+2026/11/30 20:24:49 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    diff_test.go:450: 250 batches (234 with several writes), 1440 write ops, 15 shared subscriptions for 17 client subscriptions
+    diff_test.go:450: 250 batches (234 with several writes), 1440 write ops, 15 shared subscriptions for 17 client subscriptions
+--- PASS: TestIndexLockstep (27.61s)
+    --- PASS: TestIndexLockstep/incremental/seed4 (5.87s)
+    --- PASS: TestIndexLockstep/incremental/seed5 (5.77s)
+    --- PASS: TestIndexLockstep/rerun/seed4 (8.22s)
+    --- PASS: TestIndexLockstep/rerun/seed5 (7.76s)
+=== RUN   TestIndexSkipsReplay
+=== RUN   TestIndexSkipsReplay/incremental/noindex=false
+seeded 3 agents, 7 conversations (6 open), 28 messages in 80ms
+2026/11/30 20:24:56 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+=== RUN   TestIndexSkipsReplay/incremental/noindex=true
+seeded 3 agents, 7 conversations (6 open), 28 messages in 77ms
+2026/11/30 20:24:57 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+=== RUN   TestIndexSkipsReplay/rerun/noindex=false
+seeded 3 agents, 7 conversations (6 open), 28 messages in 84ms
+2026/11/30 20:24:57 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+=== RUN   TestIndexSkipsReplay/rerun/noindex=true
+seeded 3 agents, 7 conversations (6 open), 28 messages in 79ms
+2026/11/30 20:24:57 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+--- PASS: TestIndexSkipsReplay (1.20s)
+    --- PASS: TestIndexSkipsReplay/incremental/noindex=false (0.29s)
+    --- PASS: TestIndexSkipsReplay/incremental/noindex=true (0.29s)
+    --- PASS: TestIndexSkipsReplay/rerun/noindex=false (0.31s)
+    --- PASS: TestIndexSkipsReplay/rerun/noindex=true (0.32s)
+=== RUN   TestExactlyOnce
+seeded 3 agents, 5 conversations (4 open), 15 messages in 82ms
+2026/11/30 20:24:58 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+--- PASS: TestExactlyOnce (0.30s)
+=== RUN   TestAckWithEffects
+seeded 3 agents, 5 conversations (4 open), 15 messages in 82ms
+2026/11/30 20:24:58 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+--- PASS: TestAckWithEffects (0.37s)
+=== RUN   TestConcurrentCalls
+seeded 8 agents, 5 conversations (4 open), 10 messages in 79ms
+2026/11/30 20:24:58 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+--- PASS: TestConcurrentCalls (0.61s)
+=== RUN   TestResume
+seeded 3 agents, 5 conversations (4 open), 15 messages in 80ms
+2026/11/30 20:24:59 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+--- PASS: TestResume (0.30s)
+=== RUN   TestResumeAfterGrace
+seeded 3 agents, 5 conversations (4 open), 15 messages in 76ms
+2026/11/30 20:24:59 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+--- PASS: TestResumeAfterGrace (0.42s)
+=== RUN   TestRevocation
+seeded 3 agents, 5 conversations (4 open), 15 messages in 80ms
+2026/11/30 20:25:00 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+--- PASS: TestRevocation (0.32s)
+=== RUN   TestSharedSubscription
+seeded 3 agents, 5 conversations (4 open), 15 messages in 86ms
+2026/11/30 20:25:00 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+--- PASS: TestSharedSubscription (0.31s)
+=== RUN   TestPrune
+seeded 3 agents, 5 conversations (4 open), 15 messages in 78ms
+2026/11/30 20:25:00 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+--- PASS: TestPrune (0.31s)
+=== RUN   TestProtocolErrors
+seeded 2 agents, 2 conversations (2 open), 2 messages in 80ms
+2026/11/30 20:25:00 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+--- PASS: TestProtocolErrors (0.30s)
+=== RUN   TestClientCopy
+--- PASS: TestClientCopy (0.00s)
+=== RUN   TestJoinRule
+seeded 3 agents, 2 conversations (2 open), 4 messages in 83ms
+2026/11/30 20:25:01 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+--- PASS: TestJoinRule (0.35s)
+=== RUN   TestIndexScale
+    index_bench_test.go:22: set INDEX_BENCH=<subscriptions>, e.g. 20000
+--- SKIP: TestIndexScale (0.00s)
+=== RUN   TestGroupCommit
+seeded 8 agents, 5 conversations (4 open), 10 messages in 76ms
+2026/11/30 20:25:01 turso-eval provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+    writepath_test.go:137: 248 calls in 72 transactions, 10 batches replayed
+--- PASS: TestGroupCommit (0.39s)
+PASS
+ok  	pbsync	119.620s
+?   	pbsync/sync	[no test files]

@@ -1,0 +1,8 @@
+result: /tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/wp/bw/out/pbsync-rerun_isolated-w500-c20-m20_s4_N500_rep1_20261130T163411.json
+pbsync-rerun s4 N=500 rep=1 layout=isolated-w500-c20-m20
+  setup: seed 2.881395551s, login 0.5s (fast), loadgen peak rss 37.3 MB
+  load: 1.572s, 10469 B/client, server cpu 1.85s, loadgen cpu 0.40s, idle_ok=true
+  writes: 20000/20000 ok, ack p50 32.80ms p99 68.93ms
+  deliveries: 10501/10501 (missing 0, clients incomplete 0, foreign 0 leak)
+  headline: ready=0.000s current=0.000s B/client=0 B/client/write=0.0 writes/s=949.5 delivered=21.064s
+  server cpu 41.690s, loadgen cpu 1.537s (total 4.675s), rss idle 184.2 MB, peak sampled 233.6 MB

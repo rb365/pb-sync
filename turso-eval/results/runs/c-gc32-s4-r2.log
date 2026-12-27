@@ -1,0 +1,8 @@
+result: /tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/te/bw-pbsrv-fork-turso/out/pbsync-incremental_isolated-w500-c20-m20_s4_N500_rep1_20261130T212219.json
+pbsync-incremental s4 N=500 rep=1 layout=isolated-w500-c20-m20
+  setup: seed 2.732356156s, login 0.5s (fast), loadgen peak rss 38.0 MB
+  load: 1.454s, 10469 B/client, server cpu 1.72s, loadgen cpu 0.38s, idle_ok=true
+  writes: 20000/20000 ok, ack p50 10.93ms p99 35.45ms
+  deliveries: 10501/10501 (missing 0, clients incomplete 0, foreign 0 leak)
+  headline: ready=0.000s current=0.000s B/client=0 B/client/write=0.0 writes/s=2317.7 delivered=8.629s
+  server cpu 11.800s, loadgen cpu 1.141s (total 4.074s), rss idle 182.2 MB, peak sampled 232.1 MB

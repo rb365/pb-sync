@@ -1,0 +1,80 @@
+{
+  "system": "pocketbase-simple",
+  "scenario": "s2",
+  "rep": 3,
+  "started": "2026-11-30T12:25:01.980067695Z",
+  "sizes": {
+    "A": 500,
+    "C": 200,
+    "K": 8,
+    "M": 100,
+    "N": 100,
+    "R": 20,
+    "S1_writers": 4,
+    "T": 30,
+    "W": 100,
+    "X": 2000
+  },
+  "machine": {
+    "cpus": 4,
+    "go": "go1.24.7",
+    "nofile": 20000,
+    "shared_with_loadgen": true
+  },
+  "server_info": {
+    "seed_args": "seed --dev=false --dir=/tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/bench-work/run-pocketbase-simple-s2-28011/pb_data --agents=500 --conversations=200 --messages=100",
+    "seed_time": "503.443347ms",
+    "serve_args": "serve --dev=false --http=127.0.0.1:18090 --dir=/tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/bench-work/run-pocketbase-simple-s2-28011/pb_data --sync=off --mode=incremental --rules=simple"
+  },
+  "server_pids": {
+    "server": 28028
+  },
+  "login_seconds": 2.011,
+  "idle_wait_pre_s": 1.502,
+  "idle_pre_ok": true,
+  "load": {
+    "name": "load",
+    "seconds": 1.167,
+    "server_cpu_s": {
+      "server": 4.01,
+      "total": 4.01
+    },
+    "loadgen_cpu_s": 0.343,
+    "reader_bytes": 9677400,
+    "bytes_per_client": 96774,
+    "errors": 0
+  },
+  "idle_wait_s": 1.503,
+  "idle_ok": true,
+  "rss_idle_bytes": {
+    "server": 149401600,
+    "total": 149401600
+  },
+  "rss_peak_sampled_bytes": {
+    "server": 271745024,
+    "total": 271745024
+  },
+  "rss_hwm_bytes": {
+    "server": 276709376,
+    "total": 276709376
+  },
+  "phases": [
+    {
+      "name": "load",
+      "seconds": 1.167,
+      "server_cpu_s": {
+        "server": 4.01,
+        "total": 4.01
+      },
+      "loadgen_cpu_s": 0.343,
+      "reader_bytes": 9677400,
+      "bytes_per_client": 96774,
+      "errors": 0
+    }
+  ],
+  "ready_seconds": 1.167,
+  "bytes_per_client": 96774,
+  "server_cpu_s": 4.01,
+  "loadgen_cpu_s": 0.343,
+  "loadgen_cpu_total_s": 0.431
+}

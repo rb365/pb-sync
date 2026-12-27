@@ -1,0 +1,15 @@
+provenance: turso library=/home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256[:16]=ed83ab1bf770ce16 driver(patched) bridge=cgo optional-symbols=9/9 missing=[]
+PLAN SELECT t.id, '', json_object('id', t.id, 'subject', t.subjec...
+    [1 0 0 SEARCH t USING INDEX idx_conversations_workspace_status (workspace=? AND status=?)]
+    [23 0 0 USE SORTER FOR ORDER BY]
+PLAN SELECT t.id AS id, t.conversation AS par, json_object('id', ...
+    [1 0 0 SCAN json_each AS p]
+    [2 0 0 SCAN messages AS t]
+    [6 0 0 CORRELATED LIST SUBQUERY 1]
+    [8 6 0 SCAN messages AS t USING COVERING INDEX idx_messages_conversation_created]
+    [21 6 0 USE SORTER FOR ORDER BY]
+PLAN SELECT t.id, '', json_object('id', t.id, 'name', t.name) FRO...
+    [1 0 0 LIST SUBQUERY 1]
+    [4 1 0 SCAN json_each]
+    [11 0 0 SCAN users AS t]
+turso: 5 subscriptions | root 252.283µs  many(window LIMIT 1) 3.452890438s  one 1.049572ms  per subscription

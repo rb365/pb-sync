@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: subscribe returns the nested result
+ok 1 - subscribe returns the nested result
+  ---
+  duration_ms: 565.918516
+  type: 'test'
+  ...
+# Subtest: call resolves after its effects are in the data
+ok 2 - call resolves after its effects are in the data
+  ---
+  duration_ms: 92.212177
+  type: 'test'
+  ...
+# Subtest: reconnect resumes with since and retries unacknowledged calls
+ok 3 - reconnect resumes with since and retries unacknowledged calls
+  ---
+  duration_ms: 617.174193
+  type: 'test'
+  ...
+# Subtest: refused subscription reports forbidden
+ok 4 - refused subscription reports forbidden
+  ---
+  duration_ms: 81.569646
+  type: 'test'
+  ...
+# Subtest: bad token reports an auth error
+ok 5 - bad token reports an auth error
+  ---
+  duration_ms: 302.16273
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2166.801307

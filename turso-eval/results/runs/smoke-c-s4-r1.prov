@@ -1,0 +1,4 @@
+pid 13846 bin /home/user/pbsync/turso-eval/bin/pbsrv-fork-turso sha256 d464a5c815391c38
+env TURSO_GO_USE_SYSTEM_LIBRARY=1 TURSO_GO_LIBRARY_DIR=/home/user/pbsync/turso-eval/repo/artifacts/lib
+mapped /home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256 ed83ab1bf770ce16
+peak rss kB 96996

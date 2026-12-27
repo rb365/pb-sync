@@ -1,0 +1,15 @@
+journal_mode: mvcc
+seeding messages
+seeded rows
+seed done
+dump 0 26251 messages w00000000000000
+dump 1 26252 _call call-0
+dump 2 26253 messages w00000000000001
+dump 3 26254 _call call-1
+dump 4 26255 messages w00000000000002
+dump 5 26256 _call call-2
+dump 6 26257 messages w00000000000003
+dump 7 26258 _call call-3
+dump 100 26351 messages w00000000000050
+sqlite_sequence: _changes=26450
+turso mode=mvcc sync=NORMAL lean=false conc=1 log=trigger prepare=true | 487 writes/s | p50 1.086 p99 51.816 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 200 (seq 26

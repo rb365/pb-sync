@@ -1,0 +1,5 @@
+pid 18515 bin /home/user/pbsync/bench/bin/pbsync-server sha256 195c39e491927039
+env TURSO_GO_USE_SYSTEM_LIBRARY= TURSO_GO_LIBRARY_DIR=
+mapped: no libturso in /proc/18515/maps
+pb_data: auxiliary.db auxiliary.db-shm auxiliary.db-wal data.db data.db-shm data.db-wal 
+peak rss kB 247044

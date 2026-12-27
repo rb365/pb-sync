@@ -1,0 +1,12 @@
+PLAN SELECT count(*) FROM conversations WHERE id IN ('a')
+    [1 0 0 SEARCH conversations USING COVERING INDEX sqlite_autoindex_conversations_1 (id=?)]
+PLAN SELECT count(*) FROM roles WHERE user = 'a' AND scope = 'b' AND role IN (SELECT value FROM json_each('["agent"]'))
+    [1 0 0 LIST SUBQUERY 1]
+    [4 1 0 SCAN json_each]
+    [11 0 0 SEARCH roles USING INDEX idx_roles_user_scope (user=? AND scope=?)]
+PLAN SELECT seq, tbl, rid, old, new FROM _changes WHERE seq > 5 ORDER BY seq
+    [1 0 0 SEARCH _changes USING INTEGER PRIMARY KEY (rowid=?)]
+PLAN SELECT user, result, seq FROM _calls WHERE id = 'x'
+    [1 0 0 SEARCH _calls USING INDEX sqlite_autoindex__calls_1 (id=?)]
+PLAN SELECT conversations.* FROM conversations WHERE conversations.id = 'x' LIMIT 1
+    [1 0 0 SEARCH conversations USING INDEX sqlite_autoindex_conversations_1 (id=?)]

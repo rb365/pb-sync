@@ -1,0 +1,12 @@
+PLAN SELECT t.id, '', json_object('id', t.id, 'subject', t.subjec...
+    [4 0 63 SEARCH t USING INDEX idx_conversations_workspace_status (workspace=? AND status=?)]
+    [24 0 0 USE TEMP B-TREE FOR ORDER BY]
+PLAN SELECT t.id AS id, t.conversation AS par, json_object('id', ...
+    [4 0 0 SCAN p VIRTUAL TABLE INDEX 1:]
+    [9 0 46 SEARCH t USING INDEX sqlite_autoindex_messages_1 (id=?)]
+    [11 0 0 CORRELATED SCALAR SUBQUERY 1]
+    [16 11 61 SEARCH t2 USING COVERING INDEX idx_messages_conversation_created (conversation=?)]
+PLAN SELECT t.id, '', json_object('id', t.id, 'name', t.name) FRO...
+    [4 0 0 SCAN p VIRTUAL TABLE INDEX 1:]
+    [9 0 38 SEARCH t USING INDEX sqlite_autoindex_users_1 (id=?)]
+sqlite: 20 subscriptions | root 94.811µs  many(window LIMIT 1) 237.426µs  one 59.27µs  per subscription

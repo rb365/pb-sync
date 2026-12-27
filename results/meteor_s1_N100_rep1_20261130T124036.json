@@ -1,0 +1,125 @@
+{
+  "system": "meteor",
+  "scenario": "s1",
+  "rep": 1,
+  "started": "2026-11-30T12:40:36.233106795Z",
+  "sizes": {
+    "A": 500,
+    "C": 200,
+    "K": 8,
+    "M": 100,
+    "N": 100,
+    "R": 20,
+    "S1_writers": 4,
+    "T": 30,
+    "W": 100,
+    "X": 2000
+  },
+  "machine": {
+    "cpus": 4,
+    "go": "go1.24.7",
+    "nofile": 20000,
+    "shared_with_loadgen": true
+  },
+  "server_info": {
+    "banner": "[bench] meteor METEOR@3.6.1 NODE_ENV=production oplog=on pid=31554",
+    "seed_time": "1.187767612s"
+  },
+  "server_pids": {
+    "mongod": 31446,
+    "node": 31554
+  },
+  "login_seconds": 2.398,
+  "idle_wait_pre_s": 1.503,
+  "idle_pre_ok": true,
+  "load": {
+    "name": "load",
+    "seconds": 6.317,
+    "server_cpu_s": {
+      "mongod": 1.2,
+      "node": 7.67,
+      "total": 8.87
+    },
+    "loadgen_cpu_s": 1.289,
+    "reader_bytes": 11136400,
+    "bytes_per_client": 111364,
+    "errors": 0
+  },
+  "idle_wait_s": 2.002,
+  "idle_ok": true,
+  "rss_idle_bytes": {
+    "mongod": 259915776,
+    "node": 520273920,
+    "total": 780189696
+  },
+  "rss_peak_sampled_bytes": {
+    "mongod": 263110656,
+    "node": 1346404352,
+    "total": 1609515008
+  },
+  "rss_hwm_bytes": {
+    "mongod": 263110656,
+    "node": 1347686400,
+    "total": 1610797056
+  },
+  "phases": [
+    {
+      "name": "load",
+      "seconds": 6.317,
+      "server_cpu_s": {
+        "mongod": 1.2,
+        "node": 7.67,
+        "total": 8.87
+      },
+      "loadgen_cpu_s": 1.289,
+      "reader_bytes": 11136400,
+      "bytes_per_client": 111364,
+      "errors": 0
+    },
+    {
+      "name": "s1-writes",
+      "seconds": 37.278,
+      "server_cpu_s": {
+        "mongod": 2.16,
+        "node": 33.61,
+        "total": 35.77
+      },
+      "loadgen_cpu_s": 5.04,
+      "reader_bytes": 18459900,
+      "bytes_per_client": 184599,
+      "errors": 0
+    }
+  ],
+  "writes": {
+    "attempted": 600,
+    "ok": 600,
+    "failed": 0,
+    "ack_latency_ms": {
+      "count": 600,
+      "p50": 1669.425,
+      "p95": 6690.906,
+      "p99": 7250.009,
+      "max": 7407.679,
+      "mean": 2085.533
+    }
+  },
+  "deliveries": {
+    "expected": 60000,
+    "received": 60000,
+    "missing": 0,
+    "clients_incomplete": 0,
+    "total_distinct_seen": 60000
+  },
+  "latency_ms": {
+    "count": 60000,
+    "p50": 1561.662,
+    "p95": 6594.669,
+    "p99": 7152.166,
+    "max": 7404.849,
+    "mean": 2013.825
+  },
+  "bytes_per_client_per_write": 307.665,
+  "server_cpu_s": 35.77,
+  "loadgen_cpu_s": 5.04,
+  "loadgen_cpu_total_s": 6.481
+}

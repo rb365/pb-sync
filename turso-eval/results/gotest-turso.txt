@@ -1,0 +1,6 @@
+ok  	pbsync	116.988s
+?   	pbsync/sync	[no test files]
+
+real	2m5.178s
+user	2m16.250s
+sys	0m23.261s

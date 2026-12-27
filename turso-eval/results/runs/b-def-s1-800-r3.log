@@ -1,0 +1,9 @@
+result: /tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/te/bw-pbsrv-fork-sqlite/out/pbsync-incremental_isolated-w500-c20-m20_s1_N500_rep1_20261130T215631.json
+pbsync-incremental s1 N=500 rep=1 layout=isolated-w500-c20-m20
+  setup: seed 2.998719898s, login 0.5s (fast), loadgen peak rss 36.2 MB
+  load: 1.736s, 10469 B/client, server cpu 2.09s, loadgen cpu 0.44s, idle_ok=true
+  writes: 12000/12000 ok, ack p50 1.43ms p99 42.04ms
+  deliveries: 12000/12000 (missing 0, clients incomplete 0, foreign 0 leak)
+  latency ms: p50 1.41 p95 20.01 p99 42.02 max 170.59
+  headline: ready=0.000s current=0.000s B/client=0 B/client/write=0.6 writes/s=0.0 delivered=0.000s
+  server cpu 18.620s, loadgen cpu 3.971s (total 7.237s), rss idle 179.7 MB, peak sampled 221.0 MB

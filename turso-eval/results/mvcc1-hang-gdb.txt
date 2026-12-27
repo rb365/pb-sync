@@ -1,0 +1,103 @@
+Thread 7 (Thread 0x7fd1f7c9f6c0 (LWP 4593) "writebench"):
+#0  runtime.usleep () at runtime/sys_linux_amd64.s:135
+#1  0x000000000045d8f2 in runtime.sysmon () at runtime/proc.go:6557
+#2  0x0000000000454a53 in runtime.mstart1 () at runtime/proc.go:1948
+#3  0x0000000000454995 in runtime.mstart0 () at runtime/proc.go:1901
+#4  0x000000000048d6ca in runtime.mstart () at runtime/asm_amd64.s:393
+#5  0x0000000000883eb0 in crosscall1 () at gcc_amd64.S:42
+#6  0x00007ffde3ba98f0 in ?? ()
+#7  0x0000000000000016 in ?? ()
+#8  0xffffffffffffff80 in ?? ()
+#9  0x00007fd1f7c9f6c0 in ?? ()
+#10 0x00001897e6ca0b40 in ?? ()
+#11 0x000000000048d6c0 in ?? ()
+#12 0x0000000000884569 in threadentry (v=<optimized out>) at gcc_unix.c:61
+#13 0x00007fd23e89cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#14 0x00007fd23e929e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+Thread 6 (Thread 0x7fd1f749e6c0 (LWP 4594) "writebench"):
+#0  runtime.futex () at runtime/sys_linux_amd64.s:576
+#1  0x000000000044b3f0 in runtime.futexsleep (addr=0xfffffffffffffe00, val=0, ns=4787651) at runtime/os_linux.go:73
+#2  0x000000000041fb27 in runtime.notesleep (n=0x1897e6cf7160) at runtime/lock_futex.go:47
+#3  0x00000000004561cc in runtime.mPark () at runtime/proc.go:1985
+#4  runtime.stopm () at runtime/proc.go:3023
+#5  0x0000000000457d57 in runtime.findRunnable (gp=<optimized out>, inheritTime=<optimized out>, tryWakeP=<optimized out>) at runtime/proc.go:3811
+#6  0x0000000000458e71 in runtime.schedule () at runtime/proc.go:4179
+#7  0x00000000004594fc in runtime.goschedImpl (gp=0x1897e6e02b40, preempted=true) at runtime/proc.go:4360
+#8  0x000000000046a15a in runtime.gopreempt_m (gp=<optimized out>) at runtime/proc.go:4377
+#9  runtime.newstack () at runtime/stack.go:1174
+#10 0x000000000048d8db in runtime.morestack () at runtime/asm_amd64.s:650
+#11 0x0000000000000000 in ?? ()
+Thread 5 (Thread 0x7fd1f6c9d6c0 (LWP 4595) "writebench"):
+#0  0x00007fd1f46d1ad6 in search_bound<turso_core::mvcc::database::RowID, alloc::sync::Arc<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock, alloc::vec::Vec<turso_core::mvcc::database::RowVersion, alloc::alloc::Global>>, alloc::alloc::Global>, turso_core::skiplist::comparator::BasicComparator, turso_core::alloc::DynAllocator, turso_core::mvcc::database::RowID> () at /rustc/6b00bc3880198600130e1cf62b8f8a93494488cc/library/core/src/cmp.rs:522
+#1  0x00007fd1f46d549d in get<turso_core::mvcc::database::RowID, alloc::sync::Arc<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock, alloc::vec::Vec<turso_core::mvcc::database::RowVersion, alloc::alloc::Global>>, alloc::alloc::Global>, turso_core::skiplist::comparator::BasicComparator, turso_core::alloc::DynAllocator, turso_core::mvcc::database::RowID> () at core/skiplist/base.rs:640
+#2  {closure#0}<turso_core::mvcc::database::RowID, alloc::sync::Arc<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock, alloc::vec::Vec<turso_core::mvcc::database::RowVersion, alloc::alloc::Global>>, alloc::alloc::Global>, turso_core::skiplist::comparator::BasicComparator, turso_core::alloc::DynAllocator, turso_core::mvcc::database::RowID> () at core/skiplist/map.rs:373
+#3  try_pin_loop<turso_core::skiplist::map::{impl#5}::get::{closure_env#0}<turso_core::mvcc::database::RowID, alloc::sync::Arc<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock, alloc::vec::Vec<turso_core::mvcc::database::RowVersion, alloc::alloc::Global>>, alloc::alloc::Global>, turso_core::skiplist::comparator::BasicComparator, turso_core::alloc::DynAllocator, turso_core::mvcc::database::RowID>, turso_core::mvcc::database::RowID, alloc::sync::Arc<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock, alloc::vec::Vec<turso_core::mvcc::database::RowVersion, alloc::alloc::Global>>, alloc::alloc::Global>, turso_core::skiplist::comparator::BasicComparator, turso_core::alloc::DynAllocator> () at core/skiplist/base.rs:2498
+#4  get<turso_core::mvcc::database::RowID, alloc::sync::Arc<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock, alloc::vec::Vec<turso_core::mvcc::database::RowVersion, alloc::alloc::Global>>, alloc::alloc::Global>, turso_core::skiplist::comparator::BasicComparator, turso_core::alloc::DynAllocator, turso_core::mvcc::database::RowID> () at core/skiplist/map.rs:373
+#5  0x00007fd1f46714ee in query_btree_version_is_valid<turso_core::mvcc::clock::MvccClock, turso_core::alloc::DynAllocator> () at core/mvcc/database/mod.rs:6053
+#6  0x00007fd1f46411b9 in _advance_btree_forward<turso_core::mvcc::clock::MvccClock, turso_core::alloc::DynAllocator> () at core/mvcc/cursor.rs:959
+#7  0x00007fd1f46449b1 in advance_btree_forward_from_current<turso_core::mvcc::clock::MvccClock, turso_core::alloc::DynAllocator> () at core/mvcc/cursor.rs:900
+#8  seek_btree_and_set_peek<turso_core::mvcc::clock::MvccClock, turso_core::alloc::DynAllocator> () at core/mvcc/cursor.rs:1204
+#9  seek<turso_core::mvcc::clock::MvccClock, turso_core::alloc::DynAllocator> () at core/mvcc/cursor.rs:1758
+#10 0x00007fd1f4aa84ca in op_seek_rowid () at core/vdbe/execute.rs:6395
+#11 0x00007fd1f484b103 in dispatch_loop<false> () at core/vdbe/mod.rs:2387
+#12 normal_step () at core/vdbe/mod.rs:2268
+#13 _step () at core/statement.rs:589
+#14 0x00007fd1f443d6ca in step () at core/statement.rs:811
+Thread 4 (Thread 0x7fd1f649c6c0 (LWP 4596) "writebench"):
+#0  runtime.futex () at runtime/sys_linux_amd64.s:576
+#1  0x000000000044b3f0 in runtime.futexsleep (addr=0xfffffffffffffe00, val=0, ns=4787651) at runtime/os_linux.go:73
+#2  0x000000000041fb27 in runtime.notesleep (n=0x1897e6d80160) at runtime/lock_futex.go:47
+#3  0x00000000004561cc in runtime.mPark () at runtime/proc.go:1985
+#4  runtime.stopm () at runtime/proc.go:3023
+#5  0x0000000000457d57 in runtime.findRunnable (gp=<optimized out>, inheritTime=<optimized out>, tryWakeP=<optimized out>) at runtime/proc.go:3811
+#6  0x0000000000458e71 in runtime.schedule () at runtime/proc.go:4179
+#7  0x00000000004592f9 in runtime.park_m (gp=0x1897e71a0000) at runtime/proc.go:4319
+#8  0x000000000048d753 in runtime.mcall () at runtime/asm_amd64.s:463
+#9  0x01ffffffffffff80 in ?? ()
+#10 0x0000000000800000 in vendor/golang.org/x/sys/cpu.initOptions () at vendor/golang.org/x/sys/cpu/cpu_x86.go:53
+#11 0x0000000000000000 in ?? ()
+Thread 3 (Thread 0x7fd1f5c5b6c0 (LWP 4597) "writebench"):
+#0  runtime.futex () at runtime/sys_linux_amd64.s:576
+#1  0x000000000044b3f0 in runtime.futexsleep (addr=0xfffffffffffffe00, val=0, ns=4787651) at runtime/os_linux.go:73
+#2  0x000000000041fb27 in runtime.notesleep (n=0x20d4678 <runtime[newmHandoff]+24>) at runtime/lock_futex.go:47
+#3  0x00000000004560b1 in runtime.templateThread () at runtime/proc.go:3001
+#4  0x0000000000454a53 in runtime.mstart1 () at runtime/proc.go:1948
+#5  0x0000000000454995 in runtime.mstart0 () at runtime/proc.go:1901
+#6  0x000000000048d6ca in runtime.mstart () at runtime/asm_amd64.s:393
+#7  0x0000000000883eb0 in crosscall1 () at gcc_amd64.S:42
+#8  0x00007ffde3ba9990 in ?? ()
+#9  0x0000000000000016 in ?? ()
+#10 0xffffffffffffff80 in ?? ()
+#11 0x00007fd1f5c5b6c0 in ?? ()
+#12 0x00001897e6e023c0 in ?? ()
+#13 0x000000000048d6c0 in ?? ()
+#14 0x0000000000884569 in threadentry (v=<optimized out>) at gcc_unix.c:61
+Thread 2 (Thread 0x7fd1df3f56c0 (LWP 4598) "writebench"):
+#0  runtime.futex () at runtime/sys_linux_amd64.s:576
+#1  0x000000000044b3f0 in runtime.futexsleep (addr=0xfffffffffffffe00, val=0, ns=4787651) at runtime/os_linux.go:73
+#2  0x000000000041fb27 in runtime.notesleep (n=0x1897e7200160) at runtime/lock_futex.go:47
+#3  0x00000000004561cc in runtime.mPark () at runtime/proc.go:1985
+#4  runtime.stopm () at runtime/proc.go:3023
+#5  0x0000000000457d57 in runtime.findRunnable (gp=<optimized out>, inheritTime=<optimized out>, tryWakeP=<optimized out>) at runtime/proc.go:3811
+#6  0x0000000000458e71 in runtime.schedule () at runtime/proc.go:4179
+#7  0x00000000004592f9 in runtime.park_m (gp=0x1897e6ca1c20) at runtime/proc.go:4319
+#8  0x000000000048d753 in runtime.mcall () at runtime/asm_amd64.s:463
+#9  0x01ffffffffffff80 in ?? ()
+#10 0x0000000000800000 in vendor/golang.org/x/sys/cpu.initOptions () at vendor/golang.org/x/sys/cpu/cpu_x86.go:53
+#11 0x0000000000000000 in ?? ()
+Thread 1 (Thread 0x7fd23eb64740 (LWP 4590) "writebench"):
+#0  runtime.futex () at runtime/sys_linux_amd64.s:576
+#1  0x000000000044b3f0 in runtime.futexsleep (addr=0xfffffffffffffe00, val=0, ns=4787651) at runtime/os_linux.go:73
+#2  0x000000000041fb27 in runtime.notesleep (n=0x20a8318 <runtime.m0+344>) at runtime/lock_futex.go:47
+#3  0x00000000004561cc in runtime.mPark () at runtime/proc.go:1985
+#4  runtime.stopm () at runtime/proc.go:3023
+#5  0x0000000000457d57 in runtime.findRunnable (gp=<optimized out>, inheritTime=<optimized out>, tryWakeP=<optimized out>) at runtime/proc.go:3811
+#6  0x0000000000458e71 in runtime.schedule () at runtime/proc.go:4179
+#7  0x00000000004594fc in runtime.goschedImpl (gp=0x1897e6e02b40, preempted=true) at runtime/proc.go:4360
+#8  0x000000000046a15a in runtime.gopreempt_m (gp=<optimized out>) at runtime/proc.go:4377
+#9  runtime.newstack () at runtime/stack.go:1174
+#10 0x000000000048d8db in runtime.morestack () at runtime/asm_amd64.s:650
+#11 0x000000000049161f in runtime.newproc (fn=0x1897e6e8a000) at ./<autogenerated>:1
+#12 0x00000000020a6b60 in ?? ()
+#13 0x00001897e6e8a000 in ?? ()
+#14 0x000000000048d6ca in runtime.mstart () at runtime/asm_amd64.s:393

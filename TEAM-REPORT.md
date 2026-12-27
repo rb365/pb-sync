@@ -1,0 +1,549 @@
+# pbsync: a realtime sync framework on PocketBase
+
+Tests, results and conclusions from the prototype phase (30 November to 1 December 2026).
+
+## 1. Summary
+
+We set out to see whether one small Go executable could give us Meteor-style realtime
+(live queries, methods, roles) with PocketBase's footprint. We built a working prototype,
+benchmarked it against PocketBase and Meteor, found and removed its main bottlenecks, and
+evaluated alternative storage engines.
+
+Headline results, all on one 4-vCPU virtual machine with the load generator on the same
+machine:
+
+| Question | Answer |
+|---|---|
+| Does it work? | Yes. Every test run delivered every change to the right clients and no others. |
+| Delivery latency (median) | 1.4 ms with 10,000 connected users; 2.4 ms when 100 clients share one large subscription. |
+| Does latency depend on user count? | No, once the routing index was added. |
+| Write throughput | About 1,000 writes/s at first; about 2,800 writes/s after three changes (group commit, prepared statements, C SQLite driver). |
+| Memory | About 516 MB with 10,000 clients connected (roughly 50 KB each). |
+| Against PocketBase realtime | 6 to 11 times lower latency, 10 to 20 times higher write throughput in our test app. |
+| Against Meteor (flat publications) | 4 times lower latency, 5 to 10 times higher throughput, a fifth to an eighth of the memory. |
+| Is SQLite the bottleneck? | No. Our own code holding the single writer was. |
+| Should we move to Turso? | Not now. Its single-writer mode is 10–20% faster than pure-Go SQLite, but the C SQLite driver is 28–40% faster, and Turso's concurrent mode breaks our change log. |
+
+Decisions taken:
+
+1. Keep SQLite, and build with the C driver (`mattn/go-sqlite3`). Keep the pure-Go build
+   as a fallback.
+2. Turn on group commit and prepared statements as the standard configuration.
+3. Use PocketBase's accounts and login; do not write our own.
+4. Stay single-node and single-writer for now.
+
+Section 7 lists what is still missing before this is a framework other people can build on.
+
+## 2. What we are building and why
+
+The goal is a "next generation Meteor": realtime sync shipped as one executable.
+
+| Design decision | Reason |
+|---|---|
+| PocketBase used as a Go framework; everything on the server is Go | One small binary; accounts, admin UI, files, migrations and REST come for free. |
+| Reads are **named queries defined on the server** | The server decides what each user may see in ordinary code. No rule language, and clients cannot send arbitrary queries. |
+| Queries return a declarative nested tree (for example conversations, their latest message, its author) | The server can keep such a tree up to date incrementally. |
+| Writes are **methods** (Go functions in a transaction) | Same model as Meteor methods; role checks live next to the write. |
+| **No optimistic updates** | Removes the hardest part of sync (rollback and conflict handling). Acks arrive within milliseconds. |
+| **One store per query on the client** | Simpler than a merged client database: each query's data is self-contained and only the requested fields are sent. |
+| Roles in a table (user, scope, role), checked in code | Same idea as Meteor's `alanning:roles`. |
+
+## 3. Architecture
+
+```
+ Browser                               Server (one executable)
+┌────────────────────┐   WebSocket    ┌──────────────────────────────────────────┐
+│ pbsync.js          │◄──────────────►│ connections                              │
+│  one store per     │  sub / call    │   │ sub             │ call               │
+│  subscribed query  │  row deltas    │   ▼                 ▼                    │
+│  (nested tree)     │  + acks        │ named queries     methods (Go, in a      │
+└────────────────────┘                │ (Go, return a     transaction, role      │
+                                      │  query tree,      checks in code)        │
+                                      │  role checks)        │ group commit      │
+                                      │   │                  ▼                   │
+                                      │   │            SQLite, one writer        │
+                                      │   │            triggers ─► change log    │
+                                      │   ▼                  │                   │
+                                      │ sync loop ◄──────────┘ reads log in order│
+                                      │  routing index ─► shared subscriptions   │
+                                      │  ─► row deltas, one frame per connection │
+                                      └──────────────────────────────────────────┘
+```
+
+A query as the developer writes it:
+
+```go
+eng.Query("inbox", func(c *pbsync.QueryCtx, a pbsync.Args) (*pbsync.Node, error) {
+    ws := a.Str("workspace")
+    if !c.HasRole(ws, "agent", "admin") {
+        return nil, pbsync.Forbidden("not an agent of this workspace")
+    }
+    return pbsync.From("conversations").Where("workspace", ws).Where("status", "open").
+        Fields("subject", "status", "customer", "updated").
+        Many("messages", "conversation", pbsync.From("messages").
+            Fields("text", "author", "internal", "created").OrderDesc("created").Limit(1).
+            One("author", "author", author())).
+        Node(), nil
+})
+```
+
+How the pieces work:
+
+- **Change log.** SQLite triggers append every insert, update and delete (old and new
+  row) to a log table, in commit order with no gaps.
+- **Sync loop.** One goroutine reads the log in order, finds the subscriptions each change
+  can affect, updates them, and sends row-level deltas (add, change, delete).
+- **Shared subscriptions.** Clients whose query resolves to the same tree share one
+  subscription, so a change is evaluated once however many clients watch it.
+- **Routing index.** Maps a changed row to the subscriptions that can care about it, so
+  cost per write does not grow with the number of subscriptions.
+- **Small server state.** Per subscription the server holds row ids, hashes and parent
+  links, not row contents.
+- **Exactly-once methods.** Each call carries an id; a retried call returns the stored
+  result. The ack arrives in the same frame as the call's effects.
+- **Reconnect.** A client resumes from its last sequence number and receives only what it
+  missed.
+- **Revocation.** A change to a user's roles re-resolves that user's subscriptions.
+- **Two modes** exist for maintaining a subscription: *incremental* (apply each change to
+  the stored state; the default) and *re-run* (run the whole query again and diff; the
+  reference implementation, used to check the incremental one).
+
+## 4. How we tested
+
+### Machine
+
+4 vCPU KVM virtual machine (Xeon 2.1 GHz), 15 GB RAM. The load generator runs on the same
+machine, so absolute numbers are lower than a dedicated server would give. An open-file
+limit of 20,000 capped tests at 10,000 clients.
+
+### Test application
+
+A support-desk app: workspaces, conversations, messages, users and roles. Each client
+subscribes to an inbox (open conversations with their latest message and its author) and
+to one conversation (its latest 50 messages).
+
+### Two data layouts
+
+- **Shared workspace.** One workspace with 200 open conversations of 100 messages each.
+  Every client watches the same inbox, so each write fans out to every client. This is
+  the worst case for fan-out.
+- **One workspace per user.** Each user has their own workspace (20 conversations of 20
+  messages). A write reaches one reader. This is the worst case for the number of
+  distinct subscriptions.
+
+### Four scenarios
+
+| Scenario | What it does | What it measures |
+|---|---|---|
+| S1 steady | Writes at a fixed rate while all clients are subscribed | Delivery latency: from sending the write to the change appearing in a client's store |
+| S2 initial load | All clients connect and subscribe at once | Time until every client has its data |
+| S3 reconnect | All clients disconnect, 100 writes happen, all reconnect | Time until every client is current, and bytes sent per client |
+| S4 burst | Closed-loop writers send as fast as acks return | Write throughput |
+
+### Systems compared
+
+- **Prototype**, incremental mode and re-run mode.
+- **PocketBase v0.40.6 realtime** (server-sent events), with `expand=author`. "Simple
+  rule" lets any logged-in user read; "join rule" checks workspace membership through a
+  relation.
+- **Meteor 3.6.1** with oplog tailing. "Flat" publishes plain cursors; "composite" uses
+  publish-composite to get the same nested shape.
+
+### Correctness checks
+
+- A differential test compares the incremental engine against the re-run engine over
+  random operations.
+- A `--verify` mode re-runs every query after every change and compares.
+- The harness counts missing deliveries and deliveries that reached a client in the wrong
+  workspace. Both were zero in every prototype run.
+- The Go test suite and the JavaScript client tests pass on every configuration reported
+  here (default, group commit, C driver, Turso).
+
+### Reading the numbers
+
+Tables give the median across repetitions; ranges are min to max. "p50" is the median
+latency within a run and "p95" the 95th percentile. Most cells have 3 repetitions;
+baselines at 100 clients have 5; the 10,000-user runs have 2.
+
+## 5. Results
+
+### 5.1 Prototype against PocketBase and Meteor (shared workspace)
+
+100 clients. S1 at 20 writes/s; S4 with 8 writers.
+
+| System | S1 latency p50 | S4 writes/s | S2 load | S3 reconnect | Bytes per client on reconnect | Memory, all clients loaded |
+|---|---|---|---|---|---|---|
+| Prototype, incremental | 2.4 ms | 908 | 0.23 s | 0.06 s | 22 KB | 79 MB |
+| Prototype, group commit + prepared | 2.4 ms | 1,392 | 0.22 s | 0.05 s | 22 KB | 69 MB |
+| Prototype, re-run mode | 8.8 ms | 546 | 0.21 s | 0.05 s | 22 KB | 71 MB |
+| PocketBase, simple rule | 15.6 ms | 88 | 1.31 s | 1.11 s | 97 KB | 148 MB |
+| PocketBase, join rule | 28.3 ms | 56 | 1.38 s | 1.32 s | 97 KB | 179 MB |
+| Meteor, flat | 10.5 ms | 180 | 2.50 s | 2.05 s | 125 KB | 605 MB |
+| Meteor, composite | 1,766 ms (saturated) | 24 | 20.0 s | 19.0 s | 102 KB | 1,818 MB |
+
+500 clients.
+
+| System | S1 latency p50 | S4 writes/s | S2 load | S3 reconnect | Memory, all clients loaded |
+|---|---|---|---|---|---|
+| Prototype, incremental | 4.5 ms | 462 | 0.74 s | 0.21 s | 180 MB |
+| Prototype, group commit + prepared | 4.8 ms | 538 | 0.76 s | 0.27 s | 181 MB |
+| Prototype, re-run mode | 10.8 ms | 312 | 0.81 s | 0.27 s | 174 MB |
+| PocketBase, simple rule | 29.6 ms | 21 | 5.09 s | 4.87 s | 318 MB |
+| PocketBase, join rule | 8,699 ms (saturated) | 13 | 5.62 s | 5.17 s | 339 MB |
+| Meteor, flat | 18.3 ms | 48 | 10.6 s | 9.85 s | 975 MB |
+| Meteor, composite | did not complete: one 14-minute run, up to 7 GB | | | | |
+
+What explains the gaps:
+
+- **PocketBase** runs an access check, a relation expand and a JSON encode per subscribed
+  client for every event. The prototype evaluates each change once per shared
+  subscription and sends each client a small delta.
+- **On reconnect** PocketBase and Meteor resend everything; the prototype sends only what
+  changed.
+- **Re-run mode** is 2 to 4 times slower than incremental because it runs the full query
+  for every change. It exists as the reference for correctness.
+- **Meteor** was dropped from later tests because of its memory use and run time.
+
+To be fair to Meteor, clients were connected one at a time in S1 and S4: Meteor 3.6.1
+does not share observers between identical subscriptions that arrive at the same moment,
+which would have inflated its steady-state cost.
+
+### 5.2 Latency as the write rate rises (shared workspace, 100 clients)
+
+Measured on an earlier build of the prototype. 15-second runs.
+
+| Writes/s | Incremental p50 / p95 | Server CPU per write | Re-run p50 / p95 | Server CPU per write |
+|---|---|---|---|---|
+| 5 | 2.8 / 4.4 ms | 4.7 ms | 8.7 / 14.1 ms | 12.7 ms |
+| 50 | 2.2 / 3.4 ms | 3.5 ms | 8.0 / 11.5 ms | 11.0 ms |
+| 100 | 2.0 / 3.1 ms | 3.1 ms | 7.8 / 11.6 ms | 9.9 ms |
+| 200 | 1.9 / 3.6 ms | 3.0 ms | 10.4 / 17.1 ms | 7.4 ms |
+| 400 | 1.9 / 8.3 ms | 2.8 ms | 12.0 / 21.3 ms | 4.3 ms |
+| 800 | 3.7 / 23.3 ms | 2.0 ms | not run | |
+
+PocketBase with the simple rule (one run per rate): 14.8 ms p50 at 5 writes/s, 18.1 ms at
+50, and saturated at 100 (1,351 ms). It costs 45 to 49 ms of server CPU per write, against
+2 to 5 ms for the prototype.
+
+The prototype gets cheaper per write as the rate rises because several writes are
+processed in one pass of the sync loop.
+
+### 5.3 One workspace per user
+
+Final build. S1 at 20 writes/s; S4 with 32 writers and 20,000 writes.
+
+| | 100 users | 500 users |
+|---|---|---|
+| S1 latency p50 | 1.68 ms | 1.74 ms |
+| S4 writes/s | 1,169 | 1,054 |
+| S4 writes/s, group commit + prepared | 2,040 | 1,933 |
+| S2 initial load | 0.19 s | 1.08 s |
+| S3 reconnect | 0.03 s, 376 bytes per client | 0.17 s, 196 bytes per client |
+| PocketBase simple rule, S1 p50 | 13.5 ms | 19.1 ms |
+| PocketBase simple rule, S4 (8 writers) | 111 writes/s | 31 writes/s |
+
+Rate sweep at 500 users (earlier build): 1.3 ms p50 at both 200 and 800 writes/s (p95
+2.1 ms and 18.6 ms). Offered 1,600 and 3,200 writes/s, the server completed only about
+1,000 per second while using 1.4 of its 4 cores. That pointed to a serialized section,
+not CPU exhaustion, and led to the investigation in 5.6.
+
+### 5.4 10,000 users in 2,000 workspaces
+
+Final build, 5 users per workspace.
+
+| | Default | Group commit + prepared | Routing index off |
+|---|---|---|---|
+| S1 p50 / p95 at 200 writes/s | 1.38 / 2.08 ms | 1.49 / 2.28 ms | 4.04 / 10.9 ms |
+| S1 p50 / p95 at 800 writes/s | 1.67 / 19.4 ms | 1.42 / 15.2 ms | 11.4 s / 17.6 s (cannot keep up) |
+| S4, 32 writers | 954 writes/s | 1,858 writes/s | not run |
+| S2, all connect at once | 4.81 s | 4.81 s | not run |
+| S3, all reconnect | 2.78 s, 160 bytes per client | 2.69 s | not run |
+
+- Latency at 10,000 users is the same as at 100 and 500.
+- The routing index is what makes that true. Without it the server uses more than twice
+  the CPU at 200 writes/s and falls seconds behind at 800.
+- A separate micro-test with 20,000 subscriptions: sync-loop time per write was 0.21 ms
+  with the index and 15.0 ms without.
+
+### 5.5 Memory per connection
+
+With 10,000 clients connected, the first measurement was 938 MB (1,333 MB right after a
+simultaneous connect). A heap profile showed three per-connection costs:
+
+| Cost | Size | Fix |
+|---|---|---|
+| Send queue pre-allocated for 1,024 frames | about 18 KB | Queue that grows only with the backlog |
+| WebSocket write buffer held permanently | about 11–16 KB | Buffer pool, used only while writing |
+| HTTP handler's call stack held for the connection's life | tens of KB | Return from the handler after the upgrade; read on a fresh goroutine |
+
+After the fixes: **516 MB** (761 MB after a simultaneous connect), with latency unchanged
+and all tests passing. That is roughly 50 KB per connection including the base process.
+
+### 5.6 The write ceiling: where the time goes
+
+The ceiling was about 1,000 method calls per second, **with or without subscribers**
+(1,068 to 1,161 writes/s with none). So the limit is the writer, not the fan-out.
+
+One call holds the single write connection for about 0.9 ms. Only about 40% of that is
+SQLite doing work:
+
+| Part of one write | Time |
+|---|---|
+| The method's two reads (find the conversation, check the role) | about 240 µs |
+| Commit, CPU | about 140 µs |
+| Engine bookkeeping (duplicate check, ack marker, call record) | about 135 µs |
+| PocketBase's record save (validation, relation checks, insert) | about 65 µs |
+| Waiting on disk writes, locks and goroutine hand-offs | about 300–350 µs |
+
+- Nothing was prepared: every SQL statement was parsed again on every call. SQLite's
+  parser alone was about 20% of server CPU.
+- Run outside the server, the same statements reach 2,300 to 4,600 writes/s on SQLite
+  depending on settings, so the engine had 2.5 to 4.5 times headroom.
+- The split is derived from CPU profiles divided by call counts; treat individual figures
+  as approximate.
+
+### 5.7 Fixes to the write path
+
+500 users, one workspace each, 32 writers. All options are flags and the test suite
+passes with each on and off.
+
+| Configuration | Writes/s (3 runs) | Separate re-run |
+|---|---|---|
+| Default | 968–1,029 | 993 |
+| Group commit | 1,611–1,731 | 1,751 |
+| Group commit + prepared statements | 1,715–1,820 | 2,060 |
+| Those + raw SQL insert in the method | 2,073–2,387 | 2,652 |
+
+- **Group commit** runs every call that is waiting in one transaction and commits once.
+  It never waits for a batch to fill, so latency at 800 writes/s is unchanged (p50 1.3 ms
+  both ways). Server CPU for the burst roughly halves.
+- **Its cost:** if one call in a batch fails, the batch rolls back and each call runs
+  alone. A method can therefore run twice and must not have side effects outside its
+  transaction.
+- **With failing calls it still wins.** No subscribers, 32 writers:
+
+| Share of calls failing | Without group commit | With group commit |
+|---|---|---|
+| 0% | 1,113–1,148 writes/s | 2,419–2,435 |
+| 5% | 1,180–1,182 | 2,019–2,084 |
+| 20% | 1,295–1,395 | 2,312–2,367 |
+
+- **An attempted improvement was reverted.** Re-running a batch without the failed call
+  was slower (1,633–1,686 writes/s at 5% failures) because it repeats every method's
+  reads, which cost more than the commit.
+- **Raw SQL insert** skips PocketBase's field validation and record hooks. It suits hot
+  methods only, not the default.
+- **In a shared workspace group commit helps less** (462 to 538 writes/s at 500 clients),
+  because fan-out to 500 subscribers dominates there.
+
+### 5.8 Alternatives measured and not adopted
+
+| Alternative | Result | Verdict |
+|---|---|---|
+| `synchronous=OFF`, checkpoint settings, memory-mapped I/O | No real gain inside the server | Not adopted |
+| Rendering log rows in Go instead of triggers | Slower: adds a statement to parse | Not adopted |
+| One SQLite file per workspace | 1.7 times with 4 files (standalone) | Not adopted: needs a log and loop per file, and cross-workspace queries have nowhere to live |
+| SQLite's `BEGIN CONCURRENT` branch | No gain; about 2 conflicts per write; log entries out of commit order | Not adopted |
+| Pebble and RocksDB (key-value stores) | No faster than SQLite once commits are durable and the log is ordered; reads slower | Not adopted: would mean rewriting everything PocketBase provides |
+| libSQL | Still single-writer | Nothing to gain |
+| PGlite | Single connection, runs in a JavaScript runtime | Cannot be embedded in one Go binary |
+| Postgres | Real multi-writer, but ends the single binary and has the same log-ordering problem | Not warranted |
+
+### 5.9 Turso
+
+Turso is a Rust rewrite of SQLite with an optional concurrent-writer (MVCC) mode. We
+tested the team's patched build: Turso v0.8.3 plus our native patch and patched Go driver,
+from `github.com/rb365/pocketbase-turso-benchmarks`, built with its unmodified
+`experiments/build.sh`. Every process was checked for the loaded library's hash, the C
+bridge, and all 9 optional symbols the patch adds.
+
+A first evaluation used the upstream prebuilt library and stock driver. Those numbers are
+void and are not reported here.
+
+**Whole prototype server on the fork.** 500 users, 32 writers, 3 runs.
+
+| Build | Default | Group commit |
+|---|---|---|
+| Normal build, SQLite (pure-Go driver) | 980–1,136 writes/s | 1,698–1,964 |
+| Fork, SQLite | 1,011–1,136 | 1,582–1,970 |
+| Fork, patched Turso, ordinary (WAL) mode | 1,097–1,244 | 1,919–2,318 |
+| Fork, patched Turso, concurrent (MVCC) mode, still one writer | 230–262 | 268–275 |
+
+- All Go and client tests pass on Turso in both modes.
+- In ordinary mode Turso is 10–20% faster and uses about 20% less CPU per write. Reads
+  are cheaper; commit costs the same. Initial load of 500 clients: 0.82–0.95 s against
+  1.03–1.16 s.
+- **One required change.** Turso does not use an index when the lookup value comes from
+  `json_each(?)`. Our multi-parent read took 3.45 s per subscription and initial load
+  never finished. Rewritten as one query per parent it takes 0.38 ms.
+
+**The repo's own `writebench` on this machine.** 48,000 transactions, normal sync.
+
+| Engine | 1 writer | 10 writers |
+|---|---|---|
+| SQLite | 17.0–17.7k tx/s | 17.4–18.3k |
+| Turso, ordinary mode | 10.3–11.7k | 5.2–6.0k |
+| Turso, concurrent mode | timed out, 3 of 3 | 13.8–15.4k |
+
+- This machine is about 2.7 times slower than the M3 Max the published numbers came from
+  (17.7k against 47.3k tx/s on SQLite).
+- The published headline (ten concurrent writers beating single-writer SQLite) does not
+  reproduce here. Under full sync the gap is larger: 1.2–1.3k against 4.2–5.3k.
+- The single-writer "hang" in concurrent mode is a slowdown, not a deadlock: 9,669 tx/s
+  at 2,400 transactions falling to 316 at 19,200, with the process busy in the MVCC
+  cursor seek (`core/mvcc/cursor.rs`). Here it happens under normal sync too.
+
+**Our write statements directly on the engine** (no server): SQLite 4,206–4,712 writes/s
+against Turso 773–869 in ordinary mode. Two statement shapes are slow on Turso:
+`id IN (?)` (about 180 µs against 7 µs for `id = ?`) and the role check through
+`json_each` (about 400 µs). Why Turso loses here but wins inside the server is only
+partly explained.
+
+**Concurrent writers for our design.**
+
+- The fork keeps PocketBase's single write connection, so it has no write concurrency.
+- Running our method body in concurrent transactions lost log entries for the sync loop
+  in every run (1 to 1,822 skipped per run), because commits land out of sequence order.
+- Even ignoring that, it was slower: 1,570–1,728 writes/s with 8 writers against
+  3,468–3,795 for SQLite on one connection.
+- Two engine problems in concurrent mode: the sequence counter leaves gaps when
+  transactions abort, and after switching an existing database to concurrent mode it
+  handed out sequence 1 again.
+- Using it would need a log sequenced at commit time, no shared counter rows, and
+  whole-method retries on conflict.
+
+### 5.10 SQLite driver: pure Go against C
+
+The same server built on `modernc.org/sqlite` (pure Go, PocketBase's default) and on
+`github.com/mattn/go-sqlite3` (the C library). 500 users, one workspace each, 3 runs,
+alternating. The full test suite passes on both.
+
+| | Pure Go (modernc) | C (mattn) |
+|---|---|---|
+| S4, 32 writers | 1,049 writes/s | 1,345 writes/s |
+| S4, group commit + prepared | 2,009 writes/s | 2,808 writes/s |
+| Server CPU for the 20,000-write burst | 28.5 s | 21.0 s |
+| S1 at 800 writes/s, p50 / p95 | 1.26 / 16.3 ms | 1.00 / 13.1 ms |
+| S2, 500 clients load at once | 0.92 s | 0.76 s |
+| Memory, 500 connected | 150 MB | 125 MB |
+
+- The C driver is 28% faster by default and 40% faster with group commit.
+- Relative to the pure-Go baseline measured alongside each, C SQLite gains more than
+  patched Turso did (+28–40% against +10–20%). Most of Turso's advantage was the native
+  driver. The two were measured in separate sessions, so compare ratios, not absolutes.
+- PocketBase defaults to the pure-Go driver for portability: it cross-compiles to every
+  platform with no C toolchain. It dropped automatic loading of the C driver in v0.23 and
+  supports swapping it back through its `DBConnect` hook, which is what we use.
+- Cost for us: release builds need a C toolchain per target platform.
+
+## 6. Conclusions
+
+1. **The design works and is fast.** Server-defined queries, incremental maintenance and
+   shared subscriptions give millisecond delivery at 10,000 users on a small machine.
+2. **Per-client work was the baselines' problem, not SQLite or Go.** PocketBase's
+   realtime does access checks and encoding per subscriber per event; Meteor holds a copy
+   of the data per observer.
+3. **The routing index is essential** for many distinct subscriptions.
+4. **The write ceiling was our own serialized section.** Three changes took it from about
+   1,000 to about 2,800 writes/s without changing the storage engine: group commit,
+   prepared statements, and the C driver.
+5. **SQLite stays.** Multi-writer engines do not fit a design whose change log needs
+   commit order with no gaps, and none we measured was faster on our workload.
+6. **Turso is not adopted.** It runs the prototype correctly and is modestly faster in
+   single-writer mode, but it depends on a patched engine, has a planner limitation we
+   had to work around, and its concurrent mode loses data for our sync loop. It remains a
+   possible optional backend.
+7. **Memory per connection halved** with three small changes, to about 50 KB.
+
+### Recommended configuration
+
+SQLite with the C driver, group commit of up to 32 calls, prepared statements. On the test
+machine: about 2,800 writes/s, 1.0 ms median delivery at 800 writes/s.
+
+### Rule this imposes on application code
+
+Methods must be short transactions with no side effects outside the transaction. Group
+commit may run a method twice, and a slow method holds the single writer for everyone.
+
+## 7. Limits, caveats and what is missing
+
+### Caveats on the measurements
+
+- One machine, load generator co-located, 2 to 5 repetitions per cell.
+- Baselines were measured once, early; only the prototype rows were re-run on the final
+  build.
+- One test application. Other query shapes may behave differently.
+- The Turso server rows use different read SQL from the SQLite rows (the planner
+  workaround).
+
+### Known limits of the prototype
+
+- Writes that land in the same millisecond can order ambiguously: the timestamp ties and
+  a random id breaks the tie.
+- Only method calls recover from panics. A panic in a query function or in the sync loop
+  would stop the server.
+- The sync loop is one goroutine. The server used 1.2 to 1.6 of 4 cores at saturation;
+  the writer saturates first, and the loop will be the next limit.
+- Query conditions are only `=` and `!=` joined by AND. No counts, pagination, search or
+  OR.
+- The login token is checked once, when the socket opens.
+- Group commit, prepared statements and the C driver are built and tested but not yet the
+  defaults.
+- Single node. No failover.
+
+### What PocketBase already gives us
+
+Accounts (password, OAuth, email verification, password reset, one-time codes,
+multi-factor), admin dashboard, schema and migrations, file storage, email, scheduled
+jobs, HTTP rate limiting, logs and backups.
+
+### What we still need to build, in order
+
+1. **Typed client and view bindings.** Generate TypeScript types for queries and methods
+   from the Go definitions; ship React hooks with pending and error state.
+2. **Auth glue.** Lock every collection's REST rules by default so the REST API is not a
+   side door; re-check sessions on long-lived sockets; a built-in current-user query;
+   panic recovery for user-written queries.
+3. **Developer CLI.** One command for the dev loop; one for a single executable with the
+   front end embedded.
+4. **Mutations, actions and background jobs.** Mutations are short transactions; actions
+   run outside the writer and may call external services; add a time budget on mutations.
+5. **Query features.** Pagination, counts, more operators.
+6. **Presence and ephemeral messages** (typing indicators, cursors).
+
+Not planned: scaling across several servers, and a package ecosystem of our own.
+
+## 8. Where everything is
+
+| Path | Contents |
+|---|---|
+| `PLAN.md` | Design, wire protocol, schema, benchmark definitions |
+| `server/` | The engine (`server/sync`) and the demo app |
+| `client/pbsync.js` | Dependency-free client (271 lines) and its tests |
+| `bench/` | Load harness, adapters for PocketBase and Meteor, run scripts |
+| `baselines/` | The Meteor app and seed script |
+| `writepath/` | Write-path investigation: timers, standalone engine tests, results |
+| `turso-eval/` | Turso evaluation: scripts, modified server copy, results |
+| `results/` | Baseline runs (PocketBase, Meteor, first prototype pass) |
+| `results-final/` | Prototype on the final build: shared, one-workspace-per-user, 10,000 users |
+| `results-sweep/`, `results-iso/`, `results-iso-sweep/`, `results-big/` | Earlier passes and rate sweeps |
+| `results-driver/` | Pure-Go against C driver |
+| `RESULTS.md` | Shorter results summary |
+
+Reproducing:
+
+```bash
+cd server && go build -o ../bench/bin/pbsync-server . && go test ./...
+```
+
+```bash
+cd server && go build -tags mattn -o ../bench/bin/pbsync-server-mattn . && go test -tags mattn ./...
+```
+
+```bash
+cd bench && go build -o bin/pbsyncbench . && ./final_run_matrix.sh
+```
+
+```bash
+cd bench && ./bin/pbsyncbench summarize ../results-final/shared
+```

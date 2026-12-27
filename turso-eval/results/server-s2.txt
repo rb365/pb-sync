@@ -1,0 +1,12 @@
+a-s2 r1 | ready=1.156s current=0.000s | load load: 1.156s | server cpu 1.91s | peak rss 199 MB | sqlite(modernc)
+b-s2 r1 | ready=1.059s current=0.000s | load load: 1.059s | server cpu 1.80s | peak rss 199 MB | sqlite(modernc)
+c-s2 r1 | ready=0.952s current=0.000s | load load: 0.952s | server cpu 1.42s | peak rss 187 MB | turso repo/artifacts/lib/libturso_sync_sdk_kit.so ed83ab1bf770ce16 bridge=cgo opt=9/9
+d-s2 r1 | ready=1.539s current=0.000s | load load: 1.539s | server cpu 2.61s | peak rss 241 MB | turso repo/artifacts/lib/libturso_sync_sdk_kit.so ed83ab1bf770ce16
+a-s2 r2 | ready=1.029s current=0.000s | load load: 1.029s | server cpu 1.77s | peak rss 205 MB | sqlite(modernc)
+b-s2 r2 | ready=0.827s current=0.000s | load load: 0.827s | server cpu 1.16s | peak rss 191 MB | sqlite(modernc)
+c-s2 r2 | ready=0.850s current=0.000s | load load: 0.850s | server cpu 1.22s | peak rss 188 MB | turso repo/artifacts/lib/libturso_sync_sdk_kit.so ed83ab1bf770ce16 bridge=cgo opt=9/9
+d-s2 r2 | ready=1.723s current=0.000s | load load: 1.723s | server cpu 2.79s | peak rss 237 MB | turso repo/artifacts/lib/libturso_sync_sdk_kit.so ed83ab1bf770ce16
+a-s2 r3 | ready=1.077s current=0.000s | load load: 1.077s | server cpu 1.86s | peak rss 199 MB | sqlite(modernc)
+b-s2 r3 | ready=1.023s current=0.000s | load load: 1.023s | server cpu 1.91s | peak rss 198 MB | sqlite(modernc)
+c-s2 r3 | ready=0.818s current=0.000s | load load: 0.818s | server cpu 1.21s | peak rss 180 MB | turso repo/artifacts/lib/libturso_sync_sdk_kit.so ed83ab1bf770ce16 bridge=cgo opt=9/9
+d-s2 r3 | ready=1.410s current=0.000s | load load: 1.410s | server cpu 2.52s | peak rss 232 MB | turso repo/artifacts/lib/libturso_sync_sdk_kit.so ed83ab1bf770ce16

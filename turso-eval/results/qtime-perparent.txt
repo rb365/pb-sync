@@ -1,0 +1,2 @@
+turso: 50 subscriptions | root 134.361µs  many(window LIMIT 1) 377.909µs  one 164.012µs  per subscription
+sqlite: 50 subscriptions | root 101.563µs  many(window LIMIT 1) 949.756µs  one 308.939µs  per subscription

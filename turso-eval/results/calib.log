@@ -1,0 +1,72 @@
+{"rep":1,"args":"-engine sqlite -journal wal -synchronous NORMAL -writers 1 -transactions 48000","wall_s":2.8,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","synchrono
+{"rep":1,"args":"-engine sqlite -journal wal -synchronous NORMAL -writers 10 -transactions 48000","wall_s":2.8,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","synchron
+{"rep":1,"args":"-engine turso -journal wal -synchronous NORMAL -writers 1 -transactions 48000","wall_s":4.7,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"turso","journal":"wal","synchronous
+{"rep":1,"args":"-engine turso -journal wal -synchronous NORMAL -writers 10 -transactions 48000","wall_s":9.3,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"turso","journal":"wal","synchronou
+{"rep":1,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 1 -transactions 48000","wall_s":120.0,"result":"TIMEOUT after 120s"}
+{"rep":1,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 4 -transactions 48000","wall_s":90.1,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchro
+{"rep":1,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 8 -transactions 48000","wall_s":38.6,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchro
+{"rep":1,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 10 -transactions 48000","wall_s":3.2,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchro
+{"rep":1,"args":"-engine sqlite -journal wal -synchronous FULL -writers 1 -transactions 48000","wall_s":9.0,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","synchronous
+{"rep":1,"args":"-engine sqlite -journal wal -synchronous FULL -writers 10 -transactions 48000","wall_s":8.9,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","synchronou
+{"rep":1,"args":"-engine turso -journal wal -synchronous FULL -writers 1 -transactions 48000","wall_s":20.7,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"turso","journal":"wal","synchronous"
+{"rep":1,"args":"-engine turso -journal wal -synchronous FULL -writers 10 -transactions 48000","wall_s":45.7,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"turso","journal":"wal","synchronous
+{"rep":1,"args":"-engine turso -journal mvcc -synchronous FULL -writers 1 -transactions 48000","wall_s":120.0,"result":"TIMEOUT after 120s"}
+{"rep":1,"args":"-engine turso -journal mvcc -synchronous FULL -writers 4 -transactions 48000","wall_s":120.0,"result":"TIMEOUT after 120s"}
+{"rep":1,"args":"-engine turso -journal mvcc -synchronous FULL -writers 8 -transactions 48000","wall_s":30.6,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchrono
+{"rep":1,"args":"-engine turso -journal mvcc -synchronous FULL -writers 10 -transactions 48000","wall_s":39.3,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchron
+{"rep":1,"args":"-engine sqlite -journal wal -synchronous NORMAL -writers 4 -shared -transactions 4800","wall_s":0.3,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","sy
+{"rep":1,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 4 -shared -transactions 4800","wall_s":1.4,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","s
+{"rep":2,"args":"-engine sqlite -journal wal -synchronous NORMAL -writers 1 -transactions 48000","wall_s":2.8,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","synchrono
+{"rep":2,"args":"-engine sqlite -journal wal -synchronous NORMAL -writers 10 -transactions 48000","wall_s":2.7,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","synchron
+{"rep":2,"args":"-engine turso -journal wal -synchronous NORMAL -writers 1 -transactions 48000","wall_s":4.2,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"turso","journal":"wal","synchronous
+{"rep":2,"args":"-engine turso -journal wal -synchronous NORMAL -writers 10 -transactions 48000","wall_s":8.3,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"turso","journal":"wal","synchronou
+{"rep":2,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 1 -transactions 48000","wall_s":120.0,"result":"TIMEOUT after 120s"}
+{"rep":2,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 4 -transactions 48000","wall_s":120.0,"result":"TIMEOUT after 120s"}
+{"rep":2,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 8 -transactions 48000","wall_s":3.2,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchron
+{"rep":2,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 10 -transactions 48000","wall_s":3.2,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchro
+{"rep":2,"args":"-engine sqlite -journal wal -synchronous FULL -writers 1 -transactions 48000","wall_s":9.4,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","synchronous
+{"rep":2,"args":"-engine sqlite -journal wal -synchronous FULL -writers 10 -transactions 48000","wall_s":9.6,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","synchronou
+{"rep":2,"args":"-engine turso -journal wal -synchronous FULL -writers 1 -transactions 48000","wall_s":20.7,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"turso","journal":"wal","synchronous"
+{"rep":2,"args":"-engine turso -journal wal -synchronous FULL -writers 10 -transactions 48000","wall_s":67.5,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"turso","journal":"wal","synchronous
+{"rep":2,"args":"-engine turso -journal mvcc -synchronous FULL -writers 1 -transactions 48000","wall_s":120.0,"result":"TIMEOUT after 120s"}
+{"rep":2,"args":"-engine turso -journal mvcc -synchronous FULL -writers 4 -transactions 48000","wall_s":120.0,"result":"TIMEOUT after 120s"}
+{"rep":2,"args":"-engine turso -journal mvcc -synchronous FULL -writers 8 -transactions 48000","wall_s":82.7,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchrono
+{"rep":2,"args":"-engine turso -journal mvcc -synchronous FULL -writers 10 -transactions 48000","wall_s":36.5,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchron
+{"rep":2,"args":"-engine sqlite -journal wal -synchronous NORMAL -writers 4 -shared -transactions 4800","wall_s":0.3,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","sy
+{"rep":2,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 4 -shared -transactions 4800","wall_s":1.9,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","s
+{"rep":3,"args":"-engine sqlite -journal wal -synchronous NORMAL -writers 1 -transactions 48000","wall_s":2.7,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","synchrono
+{"rep":3,"args":"-engine sqlite -journal wal -synchronous NORMAL -writers 10 -transactions 48000","wall_s":2.7,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","synchron
+{"rep":3,"args":"-engine turso -journal wal -synchronous NORMAL -writers 1 -transactions 48000","wall_s":4.2,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"turso","journal":"wal","synchronous
+{"rep":3,"args":"-engine turso -journal wal -synchronous NORMAL -writers 10 -transactions 48000","wall_s":8.0,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"turso","journal":"wal","synchronou
+{"rep":3,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 1 -transactions 48000","wall_s":120.0,"result":"TIMEOUT after 120s"}
+{"rep":3,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 4 -transactions 48000","wall_s":120.0,"result":"TIMEOUT after 120s"}
+{"rep":3,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 8 -transactions 48000","wall_s":67.5,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchro
+{"rep":3,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 10 -transactions 48000","wall_s":3.6,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchro
+{"rep":3,"args":"-engine sqlite -journal wal -synchronous FULL -writers 1 -transactions 48000","wall_s":11.5,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","synchronou
+{"rep":3,"args":"-engine sqlite -journal wal -synchronous FULL -writers 10 -transactions 48000","wall_s":10.9,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","synchrono
+{"rep":3,"args":"-engine turso -journal wal -synchronous FULL -writers 1 -transactions 48000","wall_s":23.7,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"turso","journal":"wal","synchronous"
+{"rep":3,"args":"-engine turso -journal wal -synchronous FULL -writers 10 -transactions 48000","wall_s":139.7,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"turso","journal":"wal","synchronou
+{"rep":3,"args":"-engine turso -journal mvcc -synchronous FULL -writers 1 -transactions 48000","wall_s":120.0,"result":"TIMEOUT after 120s"}
+{"rep":3,"args":"-engine turso -journal mvcc -synchronous FULL -writers 4 -transactions 48000","wall_s":120.0,"result":"TIMEOUT after 120s"}
+{"rep":3,"args":"-engine turso -journal mvcc -synchronous FULL -writers 8 -transactions 48000","wall_s":28.9,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchrono
+{"rep":3,"args":"-engine turso -journal mvcc -synchronous FULL -writers 10 -transactions 48000","wall_s":37.1,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","synchron
+{"rep":3,"args":"-engine sqlite -journal wal -synchronous NORMAL -writers 4 -shared -transactions 4800","wall_s":0.3,"result":{"begin":"BEGIN IMMEDIATE","config":{"engine":"sqlite","journal":"wal","sy
+{"rep":3,"args":"-engine turso -journal mvcc -synchronous NORMAL -writers 4 -shared -transactions 4800","wall_s":1.5,"result":{"begin":"BEGIN CONCURRENT","config":{"engine":"turso","journal":"mvcc","s
+-engine sqlite -journal wal -synchronous NORMAL -writers 1 -transactions 48000     17042-  17708 tx/s  (n=3 ok)  
+-engine sqlite -journal wal -synchronous NORMAL -writers 10 -transactions 48000    17415-  18268 tx/s  (n=3 ok)   retries={'begin': 2}  retries={'begin': 5}  retries={'begin': 3}
+-engine turso -journal wal -synchronous NORMAL -writers 1 -transactions 48000      10314-  11659 tx/s  (n=3 ok)  
+-engine turso -journal wal -synchronous NORMAL -writers 10 -transactions 48000      5213-   6004 tx/s  (n=3 ok)   retries={'begin': 42}  retries={'begin': 37}  retries={'begin': 30}
+-engine turso -journal mvcc -synchronous NORMAL -writers 1 -transactions 48000         n/a  (n=0 ok)  TIMEOUT after 120s TIMEOUT after 120s TIMEOUT after 120s
+-engine turso -journal mvcc -synchronous NORMAL -writers 4 -transactions 48000       533-    533 tx/s  (n=1 ok)  TIMEOUT after 120s TIMEOUT after 120s
+-engine turso -journal mvcc -synchronous NORMAL -writers 8 -transactions 48000       711-  15412 tx/s  (n=3 ok)  
+-engine turso -journal mvcc -synchronous NORMAL -writers 10 -transactions 48000    13762-  15429 tx/s  (n=3 ok)  
+-engine sqlite -journal wal -synchronous FULL -writers 1 -transactions 48000        4201-   5330 tx/s  (n=3 ok)  
+-engine sqlite -journal wal -synchronous FULL -writers 10 -transactions 48000       4404-   5422 tx/s  (n=3 ok)   retries={'begin': 38}  retries={'begin': 45}  retries={'begin': 55}
+-engine turso -journal wal -synchronous FULL -writers 1 -transactions 48000         2029-   2326 tx/s  (n=3 ok)  
+-engine turso -journal wal -synchronous FULL -writers 10 -transactions 48000         344-   1051 tx/s  (n=3 ok)   retries={'begin': 296}  retries={'begin': 423}  retries={'begin': 959}
+-engine turso -journal mvcc -synchronous FULL -writers 1 -transactions 48000           n/a  (n=0 ok)  TIMEOUT after 120s TIMEOUT after 120s TIMEOUT after 120s
+-engine turso -journal mvcc -synchronous FULL -writers 4 -transactions 48000           n/a  (n=0 ok)  TIMEOUT after 120s TIMEOUT after 120s TIMEOUT after 120s
+-engine turso -journal mvcc -synchronous FULL -writers 8 -transactions 48000         581-   1664 tx/s  (n=3 ok)  
+-engine turso -journal mvcc -synchronous FULL -writers 10 -transactions 48000       1222-   1315 tx/s  (n=3 ok)  
+-engine sqlite -journal wal -synchronous NORMAL -writers 4 -shared -transactions 4800   16640-  19658 tx/s  (n=3 ok)  
+-engine turso -journal mvcc -synchronous NORMAL -writers 4 -shared -transactions 4800    2741-   3982 tx/s  (n=3 ok)   retries={'commit': 2, 'update': 3355}  retries={'commit': 165, 'update': 6061}  retries={'commit': 22, 'update': 3799}

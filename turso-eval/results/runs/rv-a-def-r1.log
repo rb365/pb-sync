@@ -1,0 +1,8 @@
+result: /tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/te/bw-pbsync-server/out/pbsync-incremental_isolated-w500-c20-m20_s4_N500_rep1_20261130T231521.json
+pbsync-incremental s4 N=500 rep=1 layout=isolated-w500-c20-m20
+  setup: seed 3.089336498s, login 0.4s (fast), loadgen peak rss 36.7 MB
+  load: 1.642s, 10469 B/client, server cpu 1.95s, loadgen cpu 0.41s, idle_ok=true
+  writes: 20000/20000 ok, ack p50 21.21ms p99 134.79ms
+  deliveries: 10496/10496 (missing 0, clients incomplete 0, foreign 0 leak)
+  headline: ready=0.000s current=0.000s B/client=0 B/client/write=0.0 writes/s=1044.0 delivered=19.157s
+  server cpu 27.860s, loadgen cpu 4.318s (total 7.387s), rss idle 179.9 MB, peak sampled 232.2 MB

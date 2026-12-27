@@ -1,0 +1,9 @@
+result: /tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/wp/bw/out/pbsync-incremental_isolated-w500-c20-m20_s1_N500_rep1_20261130T172533.json
+pbsync-incremental s1 N=500 rep=1 layout=isolated-w500-c20-m20
+  setup: seed 2.963787242s, login 0.5s (fast), loadgen peak rss 151.0 MB
+  load: 1.694s, 10469 B/client, server cpu 2.01s, loadgen cpu 0.42s, idle_ok=true
+  writes: 48000/48000 ok, ack p50 4559.58ms p99 10324.19ms
+  deliveries: 48000/48000 (missing 0, clients incomplete 0, foreign 0 leak)
+  latency ms: p50 4559.73 p95 9827.27 p99 10324.14 max 10465.21
+  headline: ready=0.000s current=0.000s B/client=0 B/client/write=0.6 writes/s=0.0 delivered=0.000s
+  server cpu 34.130s, loadgen cpu 5.784s (total 9.124s), rss idle 187.8 MB, peak sampled 253.0 MB

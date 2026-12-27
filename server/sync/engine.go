@@ -1,0 +1,312 @@
+// Package sync is a Meteor-style sync engine on PocketBase: named queries
+// returning declarative query trees, methods run in one transaction, a change
+// log written by SQLite triggers, and one loop goroutine that keeps every
+// subscription's result current and sends row-level changes over WebSockets.
+package sync
+
+import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	gosync "sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/pocketbase/pocketbase/core"
+)
+
+// Options configure an Engine. Zero values mean the defaults noted.
+type Options struct {
+	Mode         string                               // "incremental" (default) or "rerun"
+	Verify       bool                                 // incremental mode: compare with a full query after every batch
+	Poll         time.Duration                        // read the log this often even without a wake-up; default 250ms, <0 off
+	Grace        time.Duration                        // keep an unused subscription for resume this long; default 30s
+	Ring         int                                  // frames kept per subscription for resume; default 256
+	Queue        int                                  // frames queued per connection before it is closed; default 1024
+	KeepChanges  int                                  // log rows kept behind the loop position when pruning; default 10000
+	PruneEvery   time.Duration                        // default 30s
+	Build        string                               // build id sent in hello; default: hash of the executable
+	OnVerifyFail func(error)                          // default: panic
+	NoIndex      bool                                 // give every log entry to every subscription instead of routing it (for comparison)
+	GroupCommit  int                                  // >1: run up to this many waiting method calls in one transaction (writer.go); default off
+	Timing       bool                                 // record where the write path and the loop spend time (Engine.Timing)
+	LoopDelay    time.Duration                        // start an iteration at most this often after a wake-up (batches writes); default 0
+	PrepareStmts bool                                 // prepare the engine's statements once per write transaction (method.go stmtCache)
+	OpenRead     func(dbPath string) (*sql.DB, error) // opens the loop's read-only connection; default: modernc.org/sqlite
+}
+
+// Args are the arguments of a query or method call.
+type Args map[string]any
+
+// Str returns a string argument ("" when missing or not a string).
+func (a Args) Str(k string) string { s, _ := a[k].(string); return s }
+
+// Bool returns a bool argument (false when missing or not a bool).
+func (a Args) Bool(k string) bool { b, _ := a[k].(bool); return b }
+
+// Error is an error with a code, sent to the client as {"code","message"}.
+type Error struct{ Code, Message string }
+
+func (e *Error) Error() string { return e.Code + ": " + e.Message }
+
+// Forbidden is the error a query or method returns when the user lacks a role.
+func Forbidden(msg string) error { return &Error{"forbidden", msg} }
+
+// BadRequest reports invalid arguments.
+func BadRequest(msg string) error { return &Error{"bad_request", msg} }
+
+func errorCode(err error) (string, string) {
+	if e, ok := err.(*Error); ok {
+		return e.Code, e.Message
+	}
+	return "internal", err.Error()
+}
+
+// QueryCtx is passed to query functions. Reads go to the sync loop's snapshot.
+type QueryCtx struct {
+	User string
+	sn   *snap
+}
+
+// HasRole reports whether the user has one of roles on scope.
+func (c *QueryCtx) HasRole(scope string, roles ...string) bool {
+	return hasRole(c.sn.tx.QueryRow, c.User, scope, roles)
+}
+
+// QueryRow runs a read in the loop's snapshot (e.g. to look up a row's workspace).
+func (c *QueryCtx) QueryRow(q string, args ...any) *sql.Row { return c.sn.tx.QueryRow(q, args...) }
+
+// MethodCtx is passed to methods. App is the transaction's app: every write
+// made through it commits or rolls back with the call.
+type MethodCtx struct {
+	App    core.App
+	User   string
+	CallID string
+
+	stmts *stmtCache // Options.PrepareStmts
+}
+
+// HasRole reports whether the user has one of roles on scope (read in the method's transaction).
+func (c *MethodCtx) HasRole(scope string, roles ...string) bool {
+	if c.User == "" {
+		return false
+	}
+	var n int
+	err := c.stmts.query(c.App, "SELECT count(*) FROM roles WHERE user = {:u} AND scope = {:s} AND role IN (SELECT value FROM json_each({:r}))").
+		Bind(map[string]any{"u": c.User, "s": scope, "r": jsonList(roles)}).Row(&n)
+	return err == nil && n > 0
+}
+
+func hasRole(queryRow func(string, ...any) *sql.Row, user, scope string, roles []string) bool {
+	if user == "" {
+		return false
+	}
+	var n int
+	err := queryRow("SELECT count(*) FROM roles WHERE user = ? AND scope = ? AND role IN (SELECT value FROM json_each(?))",
+		user, scope, jsonList(roles)).Scan(&n)
+	return err == nil && n > 0
+}
+
+// QueryFunc checks roles and returns the query tree for the arguments.
+type QueryFunc func(c *QueryCtx, a Args) (*Node, error)
+
+// MethodFunc performs writes through c.App and returns a JSON-encodable result.
+type MethodFunc func(c *MethodCtx, a Args) (any, error)
+
+// Engine is the sync engine. Register queries and methods, then Bind it to the app.
+type Engine struct {
+	app     core.App
+	opts    Options
+	queries map[string]QueryFunc
+	methods map[string]MethodFunc
+
+	rdb    *sql.DB // the loop's own read connection
+	schema schema
+
+	wake    chan struct{}
+	stop    chan struct{}
+	done    chan struct{}
+	mu      gosync.Mutex
+	reqs    []request
+	pos     atomic.Uint64 // log position the loop has processed
+	connSeq atomic.Uint64
+	writer  *groupWriter // Options.GroupCommit
+	timing  *timing      // Options.Timing; nil records nothing
+
+	// owned by the loop goroutine
+	subs      map[string]*sub
+	subList   []*sub // the same subscriptions in creation order (the NoIndex path iterates it)
+	ix        *index
+	idle      map[*sub]struct{} // subscriptions without users (in their grace period)
+	iter      uint64            // loop iteration counter
+	nConnSubs int               // client subscriptions on all connections
+	conns     map[uint64]*conn
+	pending   []request // acks waiting for the loop to reach their seq
+	roleSeq   map[string]uint64
+	stats     atomic.Value // Stats
+	lastPrune time.Time
+}
+
+// New creates an engine for app.
+func New(app core.App, opts Options) *Engine {
+	if opts.Mode == "" {
+		opts.Mode = "incremental"
+	}
+	if opts.Poll == 0 {
+		opts.Poll = 250 * time.Millisecond
+	}
+	if opts.Grace == 0 {
+		opts.Grace = 30 * time.Second
+	}
+	if opts.Ring == 0 {
+		opts.Ring = 256
+	}
+	if opts.Queue == 0 {
+		opts.Queue = 1024
+	}
+	if opts.KeepChanges == 0 {
+		opts.KeepChanges = 10000
+	}
+	if opts.PruneEvery == 0 {
+		opts.PruneEvery = 30 * time.Second
+	}
+	if opts.Build == "" {
+		opts.Build = executableHash()
+	}
+	if opts.OnVerifyFail == nil {
+		opts.OnVerifyFail = func(err error) { panic("pbsync verify: " + err.Error()) }
+	}
+	e := &Engine{
+		app: app, opts: opts,
+		queries: map[string]QueryFunc{}, methods: map[string]MethodFunc{},
+		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
+		subs: map[string]*sub{}, ix: newIndex(), idle: map[*sub]struct{}{}, conns: map[uint64]*conn{}, roleSeq: map[string]uint64{},
+	}
+	e.stats.Store(Stats{})
+	if opts.Timing {
+		e.timing = &timing{}
+	}
+	return e
+}
+
+// Query registers a named query.
+func (e *Engine) Query(name string, fn QueryFunc) { e.queries[name] = fn }
+
+// Method registers a named method.
+func (e *Engine) Method(name string, fn MethodFunc) { e.methods[name] = fn }
+
+// Build returns the build id sent to clients.
+func (e *Engine) Build() string { return e.opts.Build }
+
+// Notify wakes the sync loop (call it after writing outside PocketBase's model API).
+func (e *Engine) Notify() {
+	select {
+	case e.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Stats is a snapshot of the loop's bookkeeping, for tests and debugging.
+type Stats struct {
+	Pos           uint64
+	Subscriptions int // shared server-side subscriptions (including ones in their grace period)
+	Connections   int
+	ConnSubs      int
+	Iterations    uint64        // loop iterations that read at least one log entry
+	LoopTime      time.Duration // total time of those iterations
+}
+
+// Stats returns the counters as of the last loop iteration.
+func (e *Engine) Stats() Stats { return e.stats.Load().(Stats) }
+
+// BindHooks wakes the loop after every PocketBase model write (the hooks
+// fire after commit) and stops the engine when the app terminates. Register
+// the WebSocket endpoint with router.GET("/sync", e.HandleWS).
+func (e *Engine) BindHooks() {
+	wake := func(me *core.ModelEvent) error { e.Notify(); return me.Next() }
+	e.app.OnModelAfterCreateSuccess().BindFunc(wake)
+	e.app.OnModelAfterUpdateSuccess().BindFunc(wake)
+	e.app.OnModelAfterDeleteSuccess().BindFunc(wake)
+	e.app.OnTerminate().BindFunc(func(te *core.TerminateEvent) error {
+		e.Stop()
+		return te.Next()
+	})
+}
+
+// Start installs triggers, opens the read connection and starts the loop.
+func (e *Engine) Start() error {
+	s, err := loadSchema(e.app)
+	if err != nil {
+		return err
+	}
+	e.schema = s
+	if err := installTriggers(e.app, s); err != nil {
+		return fmt.Errorf("install triggers: %w", err)
+	}
+	dbPath := filepath.Join(e.app.DataDir(), "data.db")
+	if e.opts.OpenRead != nil {
+		e.rdb, err = e.opts.OpenRead(dbPath)
+	} else {
+		e.rdb, err = sql.Open("sqlite", dbPath+"?_pragma=busy_timeout(10000)&_pragma=query_only(1)&_pragma=cache_size(-32000)")
+	}
+	if err != nil {
+		return err
+	}
+	e.rdb.SetMaxOpenConns(1)
+	var pos uint64
+	if err := e.rdb.QueryRow("SELECT COALESCE(MAX(seq), 0) FROM _changes").Scan(&pos); err != nil {
+		return err
+	}
+	e.pos.Store(pos)
+	e.lastPrune = time.Now()
+	go e.loop()
+	e.startWriter()
+	return nil
+}
+
+// Stop ends the loop and closes every connection.
+func (e *Engine) Stop() {
+	select {
+	case <-e.stop:
+		return
+	default:
+	}
+	close(e.stop)
+	<-e.done
+	if e.rdb != nil {
+		e.rdb.Close()
+	}
+}
+
+func executableHash() string {
+	p, err := os.Executable()
+	if err == nil {
+		if f, err := os.Open(p); err == nil {
+			defer f.Close()
+			h := sha256.New()
+			if _, err := io.Copy(h, f); err == nil {
+				return hex.EncodeToString(h.Sum(nil))[:12]
+			}
+		}
+	}
+	return fmt.Sprint(time.Now().UnixNano())
+}
+
+// Resolve runs a named query function for user against the current database
+// state and returns its tree. Tests use it to compute expected results.
+func (e *Engine) Resolve(user, name string, args Args) (*Node, error) {
+	qf := e.queries[name]
+	if qf == nil {
+		return nil, &Error{"not_found", "unknown query " + jq(name)}
+	}
+	tx, err := e.rdb.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	return qf(&QueryCtx{User: user, sn: &snap{tx}}, args)
+}

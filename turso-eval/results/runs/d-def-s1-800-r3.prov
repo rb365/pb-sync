@@ -1,0 +1,5 @@
+pid 7227 bin /home/user/pbsync/turso-eval/bin/pbsrv-fork-turso-mvcc sha256 3fe84af52b79db4f
+env TURSO_GO_USE_SYSTEM_LIBRARY=1 TURSO_GO_LIBRARY_DIR=/home/user/pbsync/turso-eval/repo/artifacts/lib
+mapped /home/user/pbsync/turso-eval/repo/artifacts/lib/libturso_sync_sdk_kit.so sha256 ed83ab1bf770ce16
+pb_data: auxiliary.db auxiliary.db-log auxiliary.db-wal data.db data.db-log data.db-wal 
+peak rss kB 321784

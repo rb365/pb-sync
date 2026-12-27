@@ -1,0 +1,30 @@
+== sqlite(modernc) journal_mode=wal
+  ok   journal_mode=wal
+  ok   triggers ins/upd/del -> _changes
+  ok   json_object + json(CASE) in trigger
+  ok   json_each in IN (...)
+  ok   correlated LIMIT subquery, CROSS JOIN json_each
+  ok   view with correlated subquery
+  ok   AUTOINCREMENT, no gap after rollback
+  ok   read transaction keeps a stable snapshot
+  ok   SAVEPOINT / RELEASE
+== turso journal_mode=wal
+  ok   journal_mode=wal
+  ok   triggers ins/upd/del -> _changes
+  ok   json_object + json(CASE) in trigger
+  ok   json_each in IN (...)
+  ok   correlated LIMIT subquery, CROSS JOIN json_each
+  ok   view with correlated subquery
+  ok   AUTOINCREMENT, no gap after rollback
+  ok   read transaction keeps a stable snapshot
+  ok   SAVEPOINT / RELEASE
+== turso journal_mode=mvcc
+  ok   journal_mode=mvcc
+  ok   triggers ins/upd/del -> _changes
+  ok   json_object + json(CASE) in trigger
+  ok   json_each in IN (...)
+  ok   correlated LIMIT subquery, CROSS JOIN json_each
+  ok   view with correlated subquery
+  ok   AUTOINCREMENT, no gap after rollback
+  ok   read transaction keeps a stable snapshot
+  ok   SAVEPOINT / RELEASE

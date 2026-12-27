@@ -1,0 +1,13 @@
+result: /tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/te/bw-pbsrv-fork-turso/out/pbsync-incremental_isolated-w500-c20-m20_s2_N500_rep1_20261130T203640.json
+pbsync-incremental s2 N=500 rep=1 layout=isolated-w500-c20-m20
+  setup: seed 2.638019196s, login 0.4s (fast), loadgen peak rss 37.5 MB
+  load: 300.001s, 82 B/client, server cpu 297.93s, loadgen cpu 1.42s, idle_ok=false
+  headline: ready=0.000s current=0.000s B/client=0 B/client/write=0.0 writes/s=0.0 delivered=0.000s
+  server cpu 0.000s, loadgen cpu 0.000s (total 3.897s), rss idle 0.0 MB, peak sampled 131.1 MB
+  error: load: inbox: context deadline exceeded
+  error: load: inbox: context deadline exceeded
+  error: load: inbox: context deadline exceeded
+  error: load: inbox: context deadline exceeded
+  error: load: inbox: context deadline exceeded
+  error: load: 499 clients failed
+run failed: load: 499 clients failed

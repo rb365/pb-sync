@@ -1,0 +1,45 @@
+{
+  "pocketbase_revision": "5ca326f147f6e5df987088fbb9596b4eab5f2742",
+  "pocketbase_dirty": false,
+  "turso_base_revision": "607bff9fd0e547a25a97b3bf06e83bcc5d99d53c",
+  "native_patch_sha256": "587dfeebd8bcf90ffac71a7600e00a3ec1253d8656d4dd639ecf87ef0408a10c",
+  "native_actual_source_tree_sha256": "57050a0d25ccc5bbbabe78c3c34fa4e32e2319567e15cb633ee3809d578e1e23",
+  "native_actual_tracked_diff_sha256": "d168521dacff4102b4a5d74c90d5cbf2366a0aede57a7ee89941632448e61b22",
+  "native_dirty": true,
+  "native_build_profile": {
+    "name": "release-official",
+    "opt_level": 3,
+    "lto": true,
+    "codegen_units": 1
+  },
+  "native_build_rustflags": "--cfg=tokio_unstable -C link-args=-Wl,--warn-unresolved-symbols -C link-args=-Wl,-z,nodelete -C target-cpu=native",
+  "native_build_encoded_rustflags": "",
+  "native_build_target_dir": "/home/user/pbsync/turso-eval/turso-engine/target-native",
+  "native_build_compiler": "rustc 1.88.0 (6b00bc388 2025-06-23)\nbinary: rustc\ncommit-hash: 6b00bc3880198600130e1cf62b8f8a93494488cc\ncommit-date: 2025-06-23\nhost: x86_64-unknown-linux-gnu\nrelease: 1.88.0\nLLVM version: 20.1.5",
+  "go_build_flags": [
+    "-trimpath"
+  ],
+  "go_environment": {
+    "CGO_ENABLED": "1",
+    "GOAMD64": "v1",
+    "GOARCH": "amd64",
+    "GOARM64": "",
+    "GOEXPERIMENT": "",
+    "GOFLAGS": "",
+    "GOOS": "linux"
+  },
+  "tursogo_source_sha256": "ff9ab4dbcbb7e1c2c3bdd9c6f84074ff2fcb34ee45594d63941380c1fbbd79e4",
+  "benchmark_race_instrumentation": false,
+  "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+  "go": "go version go1.27.0 linux/amd64",
+  "files_sha256": {
+    "artifacts/pocketbase-turso": "96a392f0637006522686d78fbc45dbf0363951356266c5e622cb4ea6ad328e46",
+    "artifacts/pocketbase-sqlite": "6b40dd6dfe593fa296a144096de2737ea74799beadbd82fef0aa6aa43e01125f",
+    "artifacts/lib/libturso_sync_sdk_kit.so": "cd4e97d40357aa97bcf540f6495a70f5e004cfa6a8f64ee77ed960a0d7624cf0",
+    "artifacts/bin/pbbench-sqlite": "d334b8eead93f9fea96971122ffee27b73cc67baf6a68fceab94d3ad96d77f5d",
+    "artifacts/bin/pocketbase-turso": "a8dadc291b5e8ef143dbcc26bb9b404c5f1f2480de0bce146dc6f4f5525ab04d",
+    "artifacts/bin/pbbench-turso": "fb9d4bef85061cba64e234c761a489ad063f9cde2f17c8989067f75dd215cbd8",
+    "artifacts/bin/dbbench": "9a6c64e7306dbf9572acc7d3a05f9418cbde3f5b1f43df93d3fc4091d8dfdf7c",
+    "artifacts/bin/writebench": "50359698c3ce10084849a5ee497a3bac9420bbe0e7e4523fe33e4d8c12ef6c53"
+  }
+}

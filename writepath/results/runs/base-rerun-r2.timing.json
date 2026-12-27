@@ -1,0 +1,1 @@
+{"Calls":20000,"Transactions":20000,"Replays":0,"CallsPerTx":1,"WaitUs":8676.91754785,"RunUs":544.1023788,"CommitUs":246.61766145,"HooksUs":7.18167395,"Iterations":1617,"Entries":40000,"Frames":39769,"FrameBytes":8122530,"EntriesPerIteration":24.737167594310453,"ReadUs":15.281923825,"ApplyUs":502.210301975,"RestUs":0.039564075000000004,"SendUs":2.344694775,"LoopUs":519.87648465}

@@ -1,0 +1,80 @@
+{
+  "system": "pbsync-incremental",
+  "scenario": "s2",
+  "rep": 3,
+  "started": "2026-11-30T12:24:42.812359177Z",
+  "sizes": {
+    "A": 500,
+    "C": 200,
+    "K": 8,
+    "M": 100,
+    "N": 100,
+    "R": 20,
+    "S1_writers": 4,
+    "T": 30,
+    "W": 100,
+    "X": 2000
+  },
+  "machine": {
+    "cpus": 4,
+    "go": "go1.24.7",
+    "nofile": 20000,
+    "shared_with_loadgen": true
+  },
+  "server_info": {
+    "seed_args": "seed --dev=false --dir=/tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/bench-work/run-pbsync-incremental-s2-27838/pb_data --agents=500 --conversations=200 --messages=100",
+    "seed_time": "486.172202ms",
+    "serve_args": "serve --dev=false --http=127.0.0.1:18090 --dir=/tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/bench-work/run-pbsync-incremental-s2-27838/pb_data --sync=on --mode=incremental --rules=join"
+  },
+  "server_pids": {
+    "server": 27854
+  },
+  "login_seconds": 1.98,
+  "idle_wait_pre_s": 1.502,
+  "idle_pre_ok": true,
+  "load": {
+    "name": "load",
+    "seconds": 0.285,
+    "server_cpu_s": {
+      "server": 0.44,
+      "total": 0.44
+    },
+    "loadgen_cpu_s": 0.225,
+    "reader_bytes": 8096884,
+    "bytes_per_client": 80968.84,
+    "errors": 0
+  },
+  "idle_wait_s": 1.502,
+  "idle_ok": true,
+  "rss_idle_bytes": {
+    "server": 79843328,
+    "total": 79843328
+  },
+  "rss_peak_sampled_bytes": {
+    "server": 79843328,
+    "total": 79843328
+  },
+  "rss_hwm_bytes": {
+    "server": 79843328,
+    "total": 79843328
+  },
+  "phases": [
+    {
+      "name": "load",
+      "seconds": 0.285,
+      "server_cpu_s": {
+        "server": 0.44,
+        "total": 0.44
+      },
+      "loadgen_cpu_s": 0.225,
+      "reader_bytes": 8096884,
+      "bytes_per_client": 80968.84,
+      "errors": 0
+    }
+  ],
+  "ready_seconds": 0.285,
+  "bytes_per_client": 80968.84,
+  "server_cpu_s": 0.44,
+  "loadgen_cpu_s": 0.225,
+  "loadgen_cpu_total_s": 0.305
+}

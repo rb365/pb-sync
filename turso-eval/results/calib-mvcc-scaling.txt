@@ -1,0 +1,8 @@
+mvcc NORMAL writers=1 tx=2400: 9669 tx/s {'mvcc_checkpoint_threshold': 4120000, 'mvcc_group_commit': 1} wall 0.4s
+mvcc NORMAL writers=10 tx=2400: 14202 tx/s {'mvcc_checkpoint_threshold': 4120000, 'mvcc_group_commit': 1} wall 0.3s
+mvcc NORMAL writers=1 tx=4800: 8550 tx/s {'mvcc_checkpoint_threshold': 4120000, 'mvcc_group_commit': 1} wall 0.8s
+mvcc NORMAL writers=10 tx=4800: 14774 tx/s {'mvcc_checkpoint_threshold': 4120000, 'mvcc_group_commit': 1} wall 0.5s
+mvcc NORMAL writers=1 tx=9600: 1096 tx/s {'mvcc_checkpoint_threshold': 4120000, 'mvcc_group_commit': 1} wall 8.9s
+mvcc NORMAL writers=10 tx=9600: 16030 tx/s {'mvcc_checkpoint_threshold': 4120000, 'mvcc_group_commit': 1} wall 0.6s
+mvcc NORMAL writers=1 tx=19200: 316 tx/s {'mvcc_checkpoint_threshold': 4120000, 'mvcc_group_commit': 1} wall 60.9s
+mvcc NORMAL writers=10 tx=19200: 15298 tx/s {'mvcc_checkpoint_threshold': 4120000, 'mvcc_group_commit': 1} wall 1.3s

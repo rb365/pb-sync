@@ -1,0 +1,21 @@
+# built binaries
+/bench/bin/
+/writepath/bin/
+/turso-eval/bin/
+/server/server
+# third-party checkouts and builds (rebuild with the scripts next to them)
+/turso-eval/turso-engine/
+/turso-eval/repo/
+/turso-eval/repo-mvcc/
+/turso-eval/lib-native/
+/turso-eval/lib-portable/
+/turso-eval/tmp/
+/baselines/meteor-build/
+node_modules/
+.meteor/local/
+# run-time data and profiles
+pb_data/
+*.prof
+*.trace
+# server logs can contain PocketBase install links with tokens
+/turso-eval/results/runs/*.server.log

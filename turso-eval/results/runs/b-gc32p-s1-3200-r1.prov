@@ -1,0 +1,5 @@
+pid 7475 bin /home/user/pbsync/turso-eval/bin/pbsrv-fork-sqlite sha256 0cfb6e8bf1fd30ef
+env TURSO_GO_USE_SYSTEM_LIBRARY= TURSO_GO_LIBRARY_DIR=
+mapped: no libturso in /proc/7475/maps
+pb_data: auxiliary.db auxiliary.db-shm auxiliary.db-wal data.db data.db-shm data.db-wal 
+peak rss kB 248224

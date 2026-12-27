@@ -1,0 +1,88 @@
+{
+  "system": "pbsync-rerun",
+  "scenario": "s2",
+  "rep": 2,
+  "started": "2026-12-01T00:05:35.370544039Z",
+  "sizes": {
+    "A": 500,
+    "C": 200,
+    "K": 8,
+    "M": 100,
+    "N": 100,
+    "R": 20,
+    "S1_writers": 4,
+    "T": 30,
+    "W": 100,
+    "X": 2000,
+    "open_conversations_total": 200,
+    "workspaces": 1,
+    "writers_seeded": 0
+  },
+  "layout": "single",
+  "system_actual": "pbsync-rerun",
+  "login_mode": "password",
+  "source_addrs": 1,
+  "loadgen_peak_rss_bytes": 19243008,
+  "machine": {
+    "cpus": 4,
+    "go": "go1.26.0",
+    "nofile": 20000,
+    "shared_with_loadgen": true
+  },
+  "server_info": {
+    "seed_args": "seed --dev=false --dir=/tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/bench-work/run-pbsync-rerun-s2-662/pb_data --agents=500 --conversations=200 --messages=100",
+    "seed_time": "418.177613ms",
+    "serve_args": "serve --dev=false --http=127.0.0.1:18090 --dir=/tmp/claude-0/-home-user/c9c68186-41e9-5057-9e18-c76a6d5f9a63/scratchpad/bench-work/run-pbsync-rerun-s2-662/pb_data --sync=on --mode=rerun --rules=join"
+  },
+  "server_pids": {
+    "server": 680
+  },
+  "login_seconds": 1.979,
+  "idle_wait_pre_s": 1.502,
+  "idle_pre_ok": true,
+  "load": {
+    "name": "load",
+    "seconds": 0.296,
+    "server_cpu_s": {
+      "server": 0.58,
+      "total": 0.58
+    },
+    "loadgen_cpu_s": 0.161,
+    "reader_bytes": 8096884,
+    "bytes_per_client": 80968.84,
+    "errors": 0
+  },
+  "idle_wait_s": 1.501,
+  "idle_ok": true,
+  "rss_idle_bytes": {
+    "server": 75530240,
+    "total": 75530240
+  },
+  "rss_peak_sampled_bytes": {
+    "server": 75530240,
+    "total": 75530240
+  },
+  "rss_hwm_bytes": {
+    "server": 75530240,
+    "total": 75530240
+  },
+  "phases": [
+    {
+      "name": "load",
+      "seconds": 0.296,
+      "server_cpu_s": {
+        "server": 0.58,
+        "total": 0.58
+      },
+      "loadgen_cpu_s": 0.161,
+      "reader_bytes": 8096884,
+      "bytes_per_client": 80968.84,
+      "errors": 0
+    }
+  ],
+  "ready_seconds": 0.296,
+  "bytes_per_client": 80968.84,
+  "server_cpu_s": 0.58,
+  "loadgen_cpu_s": 0.161,
+  "loadgen_cpu_total_s": 0.231
+}

@@ -1,0 +1,13 @@
+PLAN SELECT t.id, '', json_object('id', t.id, 'subject', t.subjec...
+    [1 0 0 SEARCH t USING INDEX idx_conversations_workspace_status (workspace=? AND status=?)]
+    [23 0 0 USE SORTER FOR ORDER BY]
+PLAN SELECT t.id AS id, t.conversation AS par, json_object('id', ...
+    [1 0 0 SCAN json_each AS p]
+    [2 0 0 SEARCH t USING INDEX sqlite_autoindex_messages_1 (id=?)]
+    [7 0 0 CORRELATED SCALAR SUBQUERY 1]
+    [10 7 0 SCAN messages AS t2 USING COVERING INDEX idx_messages_conversation_created]
+    [23 7 0 USE SORTER FOR ORDER BY]
+PLAN SELECT t.id, '', json_object('id', t.id, 'name', t.name) FRO...
+    [1 0 0 SCAN json_each AS p]
+    [2 0 0 SCAN users AS t]
+turso: 20 subscriptions | root 196.251µs  many(window LIMIT 1) 1.572672826s  one 4.067397ms  per subscription

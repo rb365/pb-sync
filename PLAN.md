@@ -1,0 +1,240 @@
+# pbsync prototype: plan and spec
+
+A Meteor-style sync framework on PocketBase, all Go on the server. This file is the
+shared spec for everyone working on the prototype. If you change anything in the
+"Wire protocol" or "Schema and seed" sections, edit this file in the same change,
+because the benchmark harness is written against it.
+
+## Goal
+
+1. A working prototype of the sync engine described below, with a demo chat desk.
+2. A benchmark that compares it with stock PocketBase realtime and with Meteor on
+   the same workload, repeated runs, same machine.
+
+## Layout
+
+```
+/home/user/pbsync/
+  PLAN.md
+  server/            Go module "pbsync". One binary: PocketBase + sync engine + demo UI.
+    main.go          app setup, schema bootstrap, `seed` command, demo queries and methods
+    sync/            the engine (package sync)
+    web/             demo UI, embedded with go:embed, no build step
+  client/            pbsync.js: browser + Node client, ES module, zero dependencies
+  bench/             Go module "pbsyncbench": load generator with one adapter per system
+  baselines/meteor/  Meteor app used as a baseline
+  results/           raw benchmark output (JSON)
+```
+
+## Design (decided; do not redesign)
+
+- **Server:** PocketBase used as a Go framework (latest release). SQLite, single writer.
+- **Reads:** *named queries* registered in Go. A query is a function `(ctx, args) -> (*Node, error)`
+  that checks roles and returns a declarative nested query tree. Nothing is readable
+  without a named query (default deny). There is no rule language.
+- **Writes:** *methods* registered in Go. Clients cannot write any other way through the
+  sync protocol. A method runs inside one database transaction.
+- **Roles:** one collection `roles(user, role, scope)`; `scope` is a workspace id or a
+  conversation id. `ctx.HasRole(scope, roles...)`.
+- **Change log:** every insert/update/delete on a synced collection appends a row to
+  `_changes` in the same transaction, via SQLite triggers (old and new row as JSON).
+- **Sync loop:** one goroutine owns all subscription state. Each iteration opens one read
+  snapshot, reads all log entries after its position, updates subscriptions, handles
+  pending subscribe/unsubscribe requests in the same snapshot, then sends one frame
+  per connection. A frame is applied atomically by the client.
+- **Client store:** one store per query (not a shared store). The server sends row-level
+  changes addressed to a query; the client rebuilds the nested result locally.
+- **Shared subscriptions:** connections whose resolved query trees are identical share one
+  server-side subscription; its change list is serialized once and fanned out.
+- **No optimistic updates.** A method's acknowledgement arrives in the same frame as its effects.
+- **Exactly once:** each call has a client-generated id; a retried id returns the stored result.
+- **Resume:** each subscription keeps a bounded ring of recent frames. A reconnecting client
+  sends its last seq; it gets the missed frames, or a `reset` with fresh data swapped in one step.
+- **Revocation:** a change to `roles` re-resolves the affected user's subscriptions; data the
+  user may no longer see is removed from the client (or the query ends with `forbidden`).
+
+### Query tree
+
+```go
+type Node struct {
+    Name     string   // key in the parent's result ("messages", "author"); root: collection name
+    Table    string   // collection
+    Fields   []string // fields sent to the client (id is always sent)
+    Where    []Cond   // AND of own-field conditions: field (=|!=) constant
+    Kind     Kind     // Root, Many (child row holds parent id), One (parent row holds child id)
+    Via      string   // Many: field on this table; One: field on the parent table
+    Order    string   // optional sort field (ties broken by id)
+    Desc     bool
+    Limit    int      // 0 = no limit. On Many it is a window per parent; on Root one window.
+    Children []*Node
+}
+```
+
+A fluent builder is expected, e.g.
+
+```go
+sync.From("conversations").Where("workspace", ws).Where("status", "open").
+    Fields("subject", "status", "customer", "updated").
+    Many("messages", "conversation", sync.From("messages").
+        Fields("text", "author", "internal", "created").OrderDesc("created").Limit(1).
+        One("author", "author", sync.From("users").Fields("name")))
+```
+
+The engine adds fields the client needs to rebuild the tree (a One link's `via` field on
+the parent, the order field on a windowed level).
+
+### Two maintenance modes (both must exist, selected by flag `--mode`)
+
+Both keep, per subscription and per level, `map[rowID]*held` where
+`held{hash uint64, parent string, refs int, out []string, sort key}` plus, per Many/Root
+level, the ordered child ids per parent. Row *contents* are never stored, only a hash.
+
+1. **`rerun`** (reference path): a log entry affects a subscription if, at some level on
+   that table, the row is or would be a member (root: `where` matches old or new;
+   Many: old or new `via` value is a held parent; One: id is held). Affected
+   subscriptions run their full query again (level by level, parent ids passed with
+   `json_each(?)`, windows with `row_number() OVER (PARTITION BY via ...)`), the result
+   is compared with the held state, and only the difference is sent.
+2. **`incremental`** (fast path): the log entry is applied directly.
+   - Many/Root level, row `r` with id, old, new: `qual = new != nil && where(new) && parent held`.
+     Enter, leave, re-parent or update accordingly. Windowed levels insert in order and
+     evict the last; when a held row leaves a full window, or its sort key changes in a
+     full window, re-query that one parent's window and reconcile.
+   - One level: if the id is held, emit a change (or a delete).
+   - `enter(row)`: emit add; for Many children query that row's children; for One
+     children acquire the target (refs++ or fetch and enter).
+   - `leave(row)`: emit delete; Many children leave; One targets are released
+     (refs--, leave at zero).
+   - A change to a link field on a held row releases the old target and acquires the new.
+   Shapes the fast path cannot handle fall back to `rerun` for that subscription.
+
+`--verify` (tests and debugging): after every batch in incremental mode, run the full
+query and compare ids, parents, refs and hashes with the held state; fail loudly on any
+difference.
+
+### Methods
+
+```go
+eng.Method("messages.send", func(c *sync.MethodCtx, a sync.Args) (any, error) { ... })
+```
+
+Run inside `app.RunInTransaction`. In the same transaction the engine inserts
+`_calls(id, user, result)` and a marker row in `_changes` (`tbl = '_call'`). The sync loop
+attaches the ack to the frame that carries the transaction's effects for the calling
+connection. Errors (no commit) are answered directly.
+
+## Wire protocol (WebSocket at `/sync`, JSON text frames, no compression)
+
+Client to server:
+
+```
+{"t":"auth","token":"<PocketBase auth token>"}
+{"t":"sub","id":"<client sub id>","q":"inbox","args":{...},"since":<seq, optional>}
+{"t":"unsub","id":"<client sub id>"}
+{"t":"call","id":"<uuid>","m":"messages.send","args":{...}}
+```
+
+Server to client:
+
+```
+{"t":"hello","user":"<user id>","build":"<build id>"}
+{"t":"sync","seq":123,
+ "subs":[{"id":"<client sub id>","reset":true,"shape":[...],"ch":[...]}],
+ "acks":[{"id":"<call id>","result":...} | {"id":"<call id>","error":{"code":"...","message":"..."}}]}
+{"t":"err","code":"auth"|"proto","message":"..."}
+```
+
+- `seq` is the log position the frame brings the client to.
+- `ch` is a list of changes, applied in order:
+  `["a", level, id, parentId, {row}]` add, `["c", level, id, {row}]` change (full row of
+  selected fields), `["d", level, id]` delete.
+- `reset: true` means: replace this query's store with exactly these changes.
+  `shape` is sent with every reset: `[{"name","kind":"root|many|one","parent":idx,"via","order","desc","limit"}]`.
+- A subscription that is refused or revoked: `{"id":"...","error":{"code":"forbidden","message":"..."}}`;
+  the client clears that query's data.
+- `build` changes on every server build; a client that sees a different build after a
+  reconnect should report it (the demo UI reloads).
+
+## Schema and seed
+
+Collections (PocketBase ids are 15 chars, `[a-z0-9]`; the seed uses fixed ids):
+
+| Collection | Fields |
+|---|---|
+| `users` (auth) | `name` |
+| `workspaces` | `name` |
+| `conversations` | `workspace` (relation), `subject`, `status` (`open`/`closed`), `customer` (relation users), `created`, `updated` (autodate) |
+| `messages` | `conversation` (relation), `author` (relation users), `text`, `internal` (bool), `created` (autodate) |
+| `roles` | `user` (relation users), `role` (text), `scope` (text) |
+| `inbox_last` (view) | last message per conversation: `id` = conversation id, `conversation`, `workspace`, `text`, `author`, `created` |
+
+Indexes: `messages(conversation, created)`, `conversations(workspace, status)`, `roles(user, scope)`.
+
+`server seed --agents A --conversations C --messages M` produces, deterministically:
+
+- workspace `ws0000000000001`
+- agents `agent%04d@bench.test` (ids `u%014d`), password `benchpass123`, name `Agent N`, each with role `agent` on the workspace
+  (role ids `r%014d`); agent 1 additionally has role `admin` on the workspace (so `roles.grant`/`roles.revoke` can be demoed)
+- one customer per conversation is not needed; `customer` is agent 1
+- conversations `c%014d`, the first C open, plus C/4 closed; subject `Conversation N`
+- M messages per conversation, ids `m%014d`, authors rotating over agents, `created` spaced 1 s apart ending near now
+  (written round robin over conversations: message k goes to conversation ((k-1) mod (C + C/4)) + 1, author agent ((k-1) mod A) + 1,
+  so ids and `created` increase together and every conversation has recent messages; `internal` is false for all seeded messages)
+- seed replaces all rows of these collections and empties `_changes`/`_calls`; it drops the change-log triggers,
+  which `serve --sync=on` reinstalls
+
+PocketBase API rules (used only by the stock-PocketBase baseline; the sync engine does
+not use them). Two rule sets, chosen by `server serve --rules=join|simple`:
+
+- `join`: list/view/create on `messages` and `conversations` require a `roles` row for
+  the caller on the workspace (a rule that joins through `roles`).
+- `simple`: `@request.auth.id != ""`.
+
+Implemented as: `join` = `@request.auth.id != "" && @request.auth.roles_via_user.scope ?= workspace` on `conversations`
+and `inbox_last`, `... ?= conversation.workspace` on `messages` (list, view and create). In both modes `users` list/view is
+`@request.auth.id != ""` (needed for `expand=author`) and `roles` list/view is `user = @request.auth.id`.
+
+`server serve --sync=off` runs the same binary as plain PocketBase: no triggers, no engine.
+
+Demo queries and methods (in `main.go`):
+
+- query `inbox {workspace}`: open conversations of the workspace, each with its latest message and that message's author. Requires role `agent` or `admin` on the workspace.
+- query `conversation {conversation}`: the conversation, its latest 50 messages, each with author. Agents of its workspace see everything; a user with role `customer` on the conversation sees only `internal = false`.
+- method `messages.send {conversation, text, internal}`
+- method `conversations.setStatus {conversation, status}`
+- method `roles.grant {user, role, scope}` and `roles.revoke {user, role, scope}` (role `admin` on the workspace)
+
+## Benchmark
+
+All systems run on this one machine (4 cores, shared with the load generator); say so in
+the results. Each scenario is run at least 5 times; report median, min and max. Payload
+bytes are application bytes read from the socket (WebSocket message bytes, SSE body,
+HTTP response bodies), with compression off everywhere.
+
+Message text is `bench:<send time in unix nanos>:<n>` so every adapter measures delivery
+latency the same way: receive time minus the embedded send time, on the first frame in
+which a client receives that message.
+
+Client behaviour, identical in intent across systems: each client logs in as its own
+agent, loads the inbox (open conversations with latest message and author) and one
+conversation view (latest 50 messages with authors), and keeps both live.
+
+| Scenario | What happens | Measured |
+|---|---|---|
+| S1 steady fan-out | N clients live; writers send R messages/s for T s to random open conversations | delivery latency p50/p95/p99; payload bytes per client per write; server CPU seconds; server RSS |
+| S2 initial load | N clients connect and load | time until all are ready; payload bytes per client |
+| S3 reconnect | all clients drop, W writes happen, all reconnect | time and payload bytes until every client is current |
+| S4 burst | K writers send X writes as fast as possible | writes/s accepted; time until all deliveries complete |
+
+Systems: `pbsync-incremental`, `pbsync-rerun`, `pocketbase-join`, `pocketbase-simple`, `meteor`.
+Default sizes: A = 500 agents, C = 200 open conversations, M = 100 messages each; N in {100, 500}; R = 20/s; T = 30 s; W = 100; X = 2000, K = 8.
+
+Baseline details:
+
+- **PocketBase:** REST for the initial load (`conversations` list, `inbox_last`, `messages`
+  with `expand=author`), SSE realtime subscriptions on `messages` and `conversations`
+  (with `expand=author`), REST create for writes. Reconnect means a full reload.
+- **Meteor:** Meteor 3, accounts-password, the `roles` package, publications built with
+  `reywood:publish-composite` that mirror the two queries, a method for sending. Run as a
+  production bundle against a replica-set Mongo with oplog tailing if possible. The
+  adapter speaks DDP over a raw WebSocket.

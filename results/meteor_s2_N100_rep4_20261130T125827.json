@@ -1,0 +1,85 @@
+{
+  "system": "meteor",
+  "scenario": "s2",
+  "rep": 4,
+  "started": "2026-11-30T12:58:27.522296224Z",
+  "sizes": {
+    "A": 500,
+    "C": 200,
+    "K": 8,
+    "M": 100,
+    "N": 100,
+    "R": 20,
+    "S1_writers": 4,
+    "T": 30,
+    "W": 100,
+    "X": 2000
+  },
+  "machine": {
+    "cpus": 4,
+    "go": "go1.24.7",
+    "nofile": 20000,
+    "shared_with_loadgen": true
+  },
+  "server_info": {
+    "banner": "[bench] meteor METEOR@3.6.1 NODE_ENV=production oplog=on pid=5097",
+    "seed_time": "1.240962736s"
+  },
+  "server_pids": {
+    "mongod": 4989,
+    "node": 5097
+  },
+  "login_seconds": 2.221,
+  "idle_wait_pre_s": 3.506,
+  "idle_pre_ok": true,
+  "load": {
+    "name": "load",
+    "seconds": 18.721,
+    "server_cpu_s": {
+      "mongod": 10.01,
+      "node": 26.18,
+      "total": 36.19
+    },
+    "loadgen_cpu_s": 1.644,
+    "reader_bytes": 11136400,
+    "bytes_per_client": 111364,
+    "errors": 0
+  },
+  "idle_wait_s": 1.501,
+  "idle_ok": true,
+  "rss_idle_bytes": {
+    "mongod": 268005376,
+    "node": 1569292288,
+    "total": 1837297664
+  },
+  "rss_peak_sampled_bytes": {
+    "mongod": 268005376,
+    "node": 1573371904,
+    "total": 1841356800
+  },
+  "rss_hwm_bytes": {
+    "mongod": 268005376,
+    "node": 1572855808,
+    "total": 1840861184
+  },
+  "phases": [
+    {
+      "name": "load",
+      "seconds": 18.721,
+      "server_cpu_s": {
+        "mongod": 10.01,
+        "node": 26.18,
+        "total": 36.19
+      },
+      "loadgen_cpu_s": 1.644,
+      "reader_bytes": 11136400,
+      "bytes_per_client": 111364,
+      "errors": 0
+    }
+  ],
+  "ready_seconds": 18.721,
+  "bytes_per_client": 111364,
+  "server_cpu_s": 36.19,
+  "loadgen_cpu_s": 1.644,
+  "loadgen_cpu_total_s": 1.779
+}

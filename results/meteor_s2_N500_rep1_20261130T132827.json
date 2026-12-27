@@ -1,0 +1,87 @@
+{
+  "system": "meteor",
+  "scenario": "s2",
+  "rep": 1,
+  "started": "2026-11-30T13:28:27.266854085Z",
+  "sizes": {
+    "A": 500,
+    "C": 200,
+    "K": 8,
+    "M": 100,
+    "N": 500,
+    "R": 20,
+    "S1_writers": 4,
+    "T": 30,
+    "W": 100,
+    "X": 2000
+  },
+  "machine": {
+    "cpus": 4,
+    "go": "go1.24.7",
+    "nofile": 20000,
+    "shared_with_loadgen": true
+  },
+  "server_info": {
+    "banner": "[bench] meteor METEOR@3.6.1 NODE_ENV=production oplog=on pid=9593",
+    "seed_time": "1.282231401s"
+  },
+  "server_pids": {
+    "mongod": 9485,
+    "node": 9593
+  },
+  "login_seconds": 11.172,
+  "idle_wait_pre_s": 2.504,
+  "idle_pre_ok": true,
+  "load": {
+    "name": "load",
+    "seconds": 60.337,
+    "server_cpu_s": {
+      "mongod": 28.31,
+      "node": 84.37,
+      "total": 112.68
+    },
+    "loadgen_cpu_s": 6.584,
+    "reader_bytes": 48348728,
+    "bytes_per_client": 96697.456,
+    "errors": 66
+  },
+  "idle_wait_s": 0,
+  "idle_ok": false,
+  "rss_idle_bytes": null,
+  "rss_peak_sampled_bytes": {
+    "mongod": 265859072,
+    "node": 3456475136,
+    "total": 3720650752
+  },
+  "rss_hwm_bytes": {
+    "mongod": 265859072,
+    "node": 3456311296,
+    "total": 3722170368
+  },
+  "phases": [
+    {
+      "name": "load",
+      "seconds": 60.337,
+      "server_cpu_s": {
+        "mongod": 28.31,
+        "node": 84.37,
+        "total": 112.68
+      },
+      "loadgen_cpu_s": 6.584,
+      "reader_bytes": 48348728,
+      "bytes_per_client": 96697.456,
+      "errors": 66
+    }
+  ],
+  "server_cpu_s": 0,
+  "loadgen_cpu_s": 0,
+  "loadgen_cpu_total_s": 7.01,
+  "errors": [
+    "load: read tcp 127.0.0.1:58888-\u003e127.0.0.1:18090: i/o timeout",
+    "load: read tcp 127.0.0.1:58382-\u003e127.0.0.1:18090: i/o timeout",
+    "load: read tcp 127.0.0.1:58384-\u003e127.0.0.1:18090: i/o timeout",
+    "load: read tcp 127.0.0.1:58398-\u003e127.0.0.1:18090: i/o timeout",
+    "load: read tcp 127.0.0.1:58408-\u003e127.0.0.1:18090: i/o timeout",
+    "load: 66 clients failed"
+  ]
+}

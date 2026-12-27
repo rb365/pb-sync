@@ -1,0 +1,21 @@
+config                                                              writes/s confl/write  inversions      gaps      p99 ms reader skipped
+sqlite mode=wal sync=NORMAL lean=false conc=8 log=trigger          3621-3795        0.00           0         0   13.0-14.3 0 
+turso mode=wal sync=NORMAL lean=false conc=8 log=trigger             794-928        0.00           0         0   25.6-29.6 0 
+turso mode=mvcc sync=NORMAL lean=false conc=2 log=trigger            286-294        0.73         2-3   142-167   40.3-42.7 1-5 
+turso mode=mvcc sync=NORMAL lean=false conc=4 log=trigger            247-253   1.76-1.79        9-15   587-631   92.1-97.0 7-12 
+turso mode=mvcc sync=NORMAL lean=false conc=8 log=trigger            212-230   1.92-1.97       35-37  994-1025 200.4-227.7 20-28 
+sqlite mode=wal sync=NORMAL lean=false conc=8 log=rowid            3468-3684        0.00           0         0   15.2-15.6 0 
+turso mode=wal sync=NORMAL lean=false conc=8 log=rowid               636-800        0.00           0         0   28.9-33.7 0 
+turso mode=mvcc sync=NORMAL lean=false conc=2 log=rowid            1132-1432        0.00       21-30         0     3.2-4.2 2-4 
+turso mode=mvcc sync=NORMAL lean=false conc=4 log=rowid            1266-1529        0.00       46-74         0     5.9-8.8 14-15 
+turso mode=mvcc sync=NORMAL lean=false conc=8 log=rowid            1570-1728        0.00      79-114         0    9.3-10.4 15-17 
+sqlite mode=wal sync=FULL lean=false conc=8 log=trigger            1614-1715        0.00           0         0    9.4-10.7 0 
+turso mode=wal sync=FULL lean=false conc=8 log=trigger               539-571        0.00           0         0   25.5-28.8 0 
+turso mode=mvcc sync=FULL lean=false conc=2 log=trigger              223-227   0.88-0.90         2-5   688-790   35.3-38.7 10-14 
+turso mode=mvcc sync=FULL lean=false conc=4 log=trigger              169-172   2.34-2.40       24-28 2097-2193 109.5-119.6 187-216 
+turso mode=mvcc sync=FULL lean=false conc=8 log=trigger              103-105   2.76-2.94     116-129 3323-3355 307.7-356.6 1490-1822 
+sqlite mode=wal sync=FULL lean=false conc=8 log=rowid              1657-1794        0.00           0         0   10.1-12.5 0 
+turso mode=wal sync=FULL lean=false conc=8 log=rowid                 390-578        0.00           0         0   27.3-91.1 0 
+turso mode=mvcc sync=FULL lean=false conc=2 log=rowid              1108-1261        0.00       23-26         0     4.2-5.6 1-5 
+turso mode=mvcc sync=FULL lean=false conc=4 log=rowid                913-955        0.00     522-574         0   11.7-11.8 9-15 
+turso mode=mvcc sync=FULL lean=false conc=8 log=rowid                821-881        0.00     658-693         0   23.3-26.5 19-46 

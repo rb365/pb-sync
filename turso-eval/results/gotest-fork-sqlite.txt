@@ -1,0 +1,2 @@
+ok  	pbsync	127.758s
+?   	pbsync/sync	[no test files]

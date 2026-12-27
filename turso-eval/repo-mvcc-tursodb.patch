@@ -1,0 +1,36 @@
+diff -ru turso-eval/repo/tools/tursodb/tursodb.go turso-eval/repo-mvcc/tools/tursodb/tursodb.go
+--- turso-eval/repo/tools/tursodb/tursodb.go	2026-11-30 18:46:08.364957465 +0000
++++ turso-eval/repo-mvcc/tools/tursodb/tursodb.go	2026-11-30 19:46:27.394478236 +0000
+@@ -14,6 +14,7 @@
+ 	"fmt"
+ 	"io"
+ 	"net/url"
++	"os"
+ 	"regexp"
+ 	"strings"
+ 	"time"
+@@ -23,6 +24,15 @@
+ 
+ const busyTimeoutMS = 10000
+ 
++// turso-eval (not in the user's fork): PB_TURSO_JOURNAL=mvcc opens every
++// connection with PRAGMA journal_mode=mvcc instead of WAL.
++var journalValue, journalWant = func() (string, string) {
++	if os.Getenv("PB_TURSO_JOURNAL") == "mvcc" {
++		return "mvcc", "mvcc"
++	}
++	return "WAL", "wal"
++}()
++
+ // Open opens a local Turso database and checks the initial connection.
+ // Its SQL dialect is SQLite; the actual engine is Turso, without SQLite fallback.
+ func Open(dbPath string) (*sql.DB, error) {
+@@ -130,7 +140,7 @@
+ 		want  any
+ 	}{
+ 		{"busy_timeout", "10000", int64(busyTimeoutMS)},
+-		{"journal_mode", "WAL", "wal"},
++		{"journal_mode", journalValue, journalWant},
+ 		{"synchronous", "NORMAL", int64(1)},
+ 		{"foreign_keys", "ON", int64(1)},
+ 		{"temp_store", "MEMORY", int64(2)},

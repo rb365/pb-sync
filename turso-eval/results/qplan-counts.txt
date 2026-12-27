@@ -1,0 +1,43 @@
+== turso
+PLAN SELECT count(*) FROM conversations WHERE id IN (?)
+   192.5 us/exec
+    [1 0 0 SEARCH conversations USING COVERING INDEX sqlite_autoindex_conversations_1 (id=?)]
+PLAN SELECT count(*) FROM conversations WHERE id = ?
+   7.2 us/exec
+    [1 0 0 SEARCH conversations USING COVERING INDEX sqlite_autoindex_conversations_1 (id=?)]
+PLAN SELECT id FROM conversations WHERE id IN (?)
+   171.2 us/exec
+    [1 0 0 SEARCH conversations USING COVERING INDEX sqlite_autoindex_conversations_1 (id=?)]
+PLAN SELECT count(*) FROM users WHERE id IN (?)
+   172.4 us/exec
+    [1 0 0 SEARCH users USING COVERING INDEX sqlite_autoindex_users_1 (id=?)]
+PLAN SELECT count(*) FROM roles WHERE user = ? AND scope = ? AND role IN (SELECT value FROM json_each(?))
+   400.1 us/exec
+    [1 0 0 LIST SUBQUERY 1]
+    [4 1 0 SCAN json_each]
+    [11 0 0 SEARCH roles USING INDEX idx_roles_user_scope (user=? AND scope=?)]
+PLAN SELECT count(*) FROM roles WHERE user = ? AND scope = ?
+   6.4 us/exec
+    [1 0 0 SEARCH roles USING COVERING INDEX idx_roles_user_scope (user=? AND scope=?)]
+== sqlite
+PLAN SELECT count(*) FROM conversations WHERE id IN (?)
+   9.5 us/exec
+    [3 0 39 SEARCH conversations USING COVERING INDEX sqlite_autoindex_conversations_1 (id=?)]
+PLAN SELECT count(*) FROM conversations WHERE id = ?
+   8.9 us/exec
+    [3 0 39 SEARCH conversations USING COVERING INDEX sqlite_autoindex_conversations_1 (id=?)]
+PLAN SELECT id FROM conversations WHERE id IN (?)
+   8.9 us/exec
+    [2 0 39 SEARCH conversations USING COVERING INDEX sqlite_autoindex_conversations_1 (id=?)]
+PLAN SELECT count(*) FROM users WHERE id IN (?)
+   9.6 us/exec
+    [3 0 39 SEARCH users USING COVERING INDEX sqlite_autoindex_users_1 (id=?)]
+PLAN SELECT count(*) FROM roles WHERE user = ? AND scope = ? AND role IN (SELECT value FROM json_each(?))
+   16.9 us/exec
+    [4 0 62 SEARCH roles USING INDEX idx_roles_user_scope (user=? AND scope=?)]
+    [16 0 0 LIST SUBQUERY 1]
+    [19 16 0 SCAN json_each VIRTUAL TABLE INDEX 1:]
+    [28 16 0 CREATE BLOOM FILTER]
+PLAN SELECT count(*) FROM roles WHERE user = ? AND scope = ?
+   13.2 us/exec
+    [3 0 55 SEARCH roles USING COVERING INDEX idx_roles_user_scope (user=? AND scope=?)]

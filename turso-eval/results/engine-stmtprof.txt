@@ -1,0 +1,33 @@
+sqlite mode=wal sync=NORMAL lean=false conc=1 log=trigger prepare=true | 5075 writes/s | p50 0.088 p99 0.889 ms | confli
+stmtprof BEGIN                                           2.1 us/write
+stmtprof COMMIT                                        127.4 us/write
+stmtprof INSERT INTO _calls (id, user, result, se        5.7 us/write
+stmtprof INSERT INTO _changes (tbl, rid, old, new        3.4 us/write
+stmtprof INSERT INTO messages (author, conversati       17.3 us/write
+stmtprof SELECT conversations.* FROM conversation        8.6 us/write
+stmtprof SELECT count(*) FROM conversations WHERE        3.8 us/write
+stmtprof SELECT count(*) FROM roles WHERE user =        12.2 us/write
+stmtprof SELECT count(*) FROM users WHERE id IN (        3.9 us/write
+stmtprof SELECT user, result, seq FROM _calls WHE        7.3 us/write
+stmtprof BEGIN                                           2.6 us/write
+stmtprof COMMIT                                        189.8 us/write
+stmtprof INSERT INTO _calls (id, user, result, se       17.7 us/write
+stmtprof INSERT INTO _changes (tbl, rid, old, new       17.6 us/write
+stmtprof INSERT INTO messages (author, conversati       93.6 us/write
+stmtprof SELECT conversations.* FROM conversation       16.4 us/write
+stmtprof SELECT count(*) FROM conversations WHERE      260.6 us/write
+stmtprof SELECT count(*) FROM roles WHERE user =       320.2 us/write
+stmtprof SELECT count(*) FROM users WHERE id IN (      237.1 us/write
+stmtprof SELECT user, result, seq FROM _calls WHE       14.3 us/write
+turso mode=wal sync=NORMAL lean=false conc=1 log=trigger prepare=true | 844 writes/s | p50 0.963 p99 6.812 ms | conflict
+stmtprof BEGIN                                           9.9 us/write
+stmtprof COMMIT                                         35.7 us/write
+stmtprof INSERT INTO _calls (id, user, result, se       51.1 us/write
+stmtprof INSERT INTO _changes (tbl, rid, old, new      851.3 us/write
+stmtprof INSERT INTO messages (author, conversati      971.5 us/write
+stmtprof SELECT conversations.* FROM conversation       31.0 us/write
+stmtprof SELECT count(*) FROM conversations WHERE      358.0 us/write
+stmtprof SELECT count(*) FROM roles WHERE user =       499.0 us/write
+stmtprof SELECT count(*) FROM users WHERE id IN (      318.7 us/write
+stmtprof SELECT user, result, seq FROM _calls WHE       23.6 us/write
+turso mode=mvcc sync=NORMAL lean=false conc=1 log=trigger prepare=true | 315 writes/s | p50 3.083 p99 6.819 ms | conflic

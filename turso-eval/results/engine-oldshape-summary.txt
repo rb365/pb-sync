@@ -1,0 +1,25 @@
+config                                                              writes/s confl/write  inversions      gaps      p99 ms reader skipped
+sqlite mode=wal sync=NORMAL lean=true conc=1 log=trigger noprep     3508-3960        0.00           0         0     1.1-1.5 - 
+sqlite mode=wal sync=NORMAL lean=true conc=8 log=trigger noprep     2923-3454        0.00           0         0   14.7-22.3 - 
+turso mode=wal sync=NORMAL lean=true conc=1 log=trigger noprep     1408-1561        0.00           0         0     5.5-7.9 - 
+turso mode=mvcc sync=NORMAL lean=true conc=1 log=trigger noprep     1133-1179        0.00           0         0     1.5-2.8 - 
+turso mode=mvcc sync=NORMAL lean=true conc=4 log=trigger noprep     1623-1860   0.40-0.44       26-31         0   11.3-12.2 - 
+turso mode=mvcc sync=NORMAL lean=true conc=8 log=trigger noprep     1483-1599   0.44-0.50       55-79         0   23.5-26.4 - 
+sqlite mode=wal sync=NORMAL lean=true conc=1 log=rowid noprep      3408-3768        0.00           0         0     1.2-1.2 - 
+sqlite mode=wal sync=NORMAL lean=true conc=8 log=rowid noprep      3170-3398        0.00           0         0   15.6-16.4 - 
+turso mode=wal sync=NORMAL lean=true conc=1 log=rowid noprep       1512-1585        0.00           0         0     4.5-5.7 - 
+turso mode=mvcc sync=NORMAL lean=true conc=1 log=rowid noprep      1569-1755        0.00           0         0     1.1-1.8 - 
+turso mode=mvcc sync=NORMAL lean=true conc=4 log=rowid noprep      3236-4151        0.00       40-68         0     2.3-3.2 - 
+turso mode=mvcc sync=NORMAL lean=true conc=8 log=rowid noprep      3776-4210        0.00       60-77         0     4.8-6.6 - 
+sqlite mode=wal sync=FULL lean=true conc=1 log=trigger noprep      1454-1613        0.00           0         0     2.8-3.3 - 
+sqlite mode=wal sync=FULL lean=true conc=8 log=trigger noprep      1414-1791        0.00           0         0    9.1-12.7 - 
+turso mode=wal sync=FULL lean=true conc=1 log=trigger noprep         843-949        0.00           0         0     4.8-5.4 - 
+turso mode=mvcc sync=FULL lean=true conc=1 log=trigger noprep        699-757        0.00           0         0     2.5-4.3 - 
+turso mode=mvcc sync=FULL lean=true conc=4 log=trigger noprep       923-1002   0.29-0.32       37-50         0   14.3-15.0 - 
+turso mode=mvcc sync=FULL lean=true conc=8 log=trigger noprep        276-280   0.14-0.16     177-192         0   56.1-58.9 - 
+sqlite mode=wal sync=FULL lean=true conc=1 log=rowid noprep        1800-2007        0.00           0         0     2.0-3.2 - 
+sqlite mode=wal sync=FULL lean=true conc=8 log=rowid noprep        1707-1790        0.00           0         0    8.9-11.3 - 
+turso mode=wal sync=FULL lean=true conc=1 log=rowid noprep          815-1001        0.00           0         0     4.6-6.2 - 
+turso mode=mvcc sync=FULL lean=true conc=1 log=rowid noprep        1040-1169        0.00           0         0     1.6-2.6 - 
+turso mode=mvcc sync=FULL lean=true conc=4 log=rowid noprep        1741-1871        0.00     324-341         0     7.7-8.3 - 
+turso mode=mvcc sync=FULL lean=true conc=8 log=rowid noprep        1177-1267        0.00     651-686         0   19.0-20.0 - 

@@ -1,0 +1,202 @@
+package sync
+
+import (
+	"encoding/json"
+	"net/http"
+	gosync "sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/pocketbase/pocketbase/core"
+)
+
+// conn is one WebSocket connection. subs and closed are owned by the loop;
+// only the loop puts frames into send (and closes it).
+type conn struct {
+	id     uint64
+	user   string
+	ws     *websocket.Conn
+	send   *sendQueue
+	subs   map[string]*connSub
+	closed bool
+}
+
+// sendQueue holds a connection's outgoing frames: filled by the loop, emptied
+// by the connection's writer. It grows with the backlog; a channel sized for
+// the largest allowed backlog costs 24 KB per connection at the default of
+// 1024 frames, most of the memory of an idle connection.
+type sendQueue struct {
+	mu     gosync.Mutex
+	q      [][]byte
+	closed bool
+	wake   chan struct{} // capacity 1: something to take, or closed
+}
+
+func newSendQueue() *sendQueue { return &sendQueue{wake: make(chan struct{}, 1)} }
+
+func (s *sendQueue) signal() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// put queues a frame; false when max frames are already waiting.
+func (s *sendQueue) put(msg []byte, max int) bool {
+	s.mu.Lock()
+	if len(s.q) >= max {
+		s.mu.Unlock()
+		return false
+	}
+	s.q = append(s.q, msg)
+	s.mu.Unlock()
+	s.signal()
+	return true
+}
+
+func (s *sendQueue) close() {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	s.signal()
+}
+
+// take waits for frames and returns all that are queued; ok is false once
+// the queue is closed and empty.
+func (s *sendQueue) take() (msgs [][]byte, ok bool) {
+	for {
+		s.mu.Lock()
+		msgs, s.q = s.q, nil
+		closed := s.closed
+		s.mu.Unlock()
+		if len(msgs) > 0 {
+			return msgs, true
+		}
+		if closed {
+			return nil, false
+		}
+		<-s.wake
+	}
+}
+
+func (c *conn) closeNow() { _ = c.ws.Close() }
+
+var upgrader = websocket.Upgrader{
+	ReadBufferSize:    4096,
+	WriteBufferSize:   16384,
+	WriteBufferPool:   &gosync.Pool{}, // a write buffer only while a frame is being written
+	EnableCompression: false,          // no permessage-deflate
+	CheckOrigin:       func(*http.Request) bool { return true },
+}
+
+type inMsg struct {
+	T     string  `json:"t"`
+	Token string  `json:"token"`
+	ID    string  `json:"id"`
+	Q     string  `json:"q"`
+	M     string  `json:"m"`
+	Args  Args    `json:"args"`
+	Since *uint64 `json:"since"`
+}
+
+func protoErr(code, msg string) []byte {
+	return []byte(`{"t":"err","code":` + jq(code) + `,"message":` + jq(msg) + `}`)
+}
+
+// HandleWS serves the sync protocol on a WebSocket.
+func (e *Engine) HandleWS(re *core.RequestEvent) error {
+	ws, err := upgrader.Upgrade(re.Response, re.Request, nil)
+	if err != nil {
+		return nil // the upgrader has answered
+	}
+	// The HTTP server's read/write deadlines stay on a hijacked connection.
+	_ = ws.NetConn().SetDeadline(time.Time{})
+	ws.SetReadLimit(1 << 20)
+
+	// The first message must authenticate.
+	_ = ws.SetReadDeadline(time.Now().Add(30 * time.Second))
+	var m inMsg
+	_, data, err := ws.ReadMessage()
+	if err == nil {
+		err = json.Unmarshal(data, &m)
+	}
+	if err != nil || m.T != "auth" {
+		_ = ws.WriteMessage(websocket.TextMessage, protoErr("proto", "expected auth"))
+		ws.Close()
+		return nil
+	}
+	rec, err := e.app.FindAuthRecordByToken(m.Token, core.TokenTypeAuth)
+	if err != nil {
+		_ = ws.WriteMessage(websocket.TextMessage, protoErr("auth", "invalid or expired token"))
+		ws.Close()
+		return nil
+	}
+	_ = ws.SetReadDeadline(time.Time{})
+	c := &conn{id: e.connSeq.Add(1), user: rec.Id, ws: ws,
+		send: newSendQueue(), subs: map[string]*connSub{}}
+	hello := `{"t":"hello","user":` + jq(c.user) + `,"build":` + jq(e.opts.Build) + `}`
+	if err := ws.WriteMessage(websocket.TextMessage, []byte(hello)); err != nil {
+		ws.Close()
+		return nil
+	}
+	go c.writer()
+	e.push(request{kind: reqConn, c: c})
+	// The connection is hijacked, so the handler can return: reading on a
+	// new goroutine frees this one's stack (the HTTP server and PocketBase's
+	// middleware chain, tens of KB per connection) for the connection's life.
+	go e.read(c)
+	return nil
+}
+
+// read handles a connection's messages until it closes.
+func (e *Engine) read(c *conn) {
+	defer e.push(request{kind: reqGone, c: c})
+	ws := c.ws
+	for {
+		_, data, err := ws.ReadMessage()
+		if err != nil {
+			ws.Close()
+			return
+		}
+		var m inMsg
+		if err := json.Unmarshal(data, &m); err != nil {
+			e.push(request{kind: reqRaw, c: c, msg: protoErr("proto", "bad json")})
+			continue
+		}
+		switch m.T {
+		case "sub":
+			e.push(request{kind: reqSub, c: c, id: m.ID, query: m.Q, args: m.Args, since: m.Since})
+		case "unsub":
+			e.push(request{kind: reqUnsub, c: c, id: m.ID})
+		case "call":
+			// Inline, not in a goroutine: calls from one connection run in the
+			// order they were sent (as Meteor does), at the cost of not reading
+			// that connection's next message until the method returns.
+			e.call(c, m.ID, m.M, m.Args)
+		default:
+			e.push(request{kind: reqRaw, c: c, msg: protoErr("proto", "unknown message type "+jq(m.T))})
+		}
+	}
+}
+
+// writer sends queued frames until the loop closes the queue.
+func (c *conn) writer() {
+	failed := false
+	for {
+		msgs, ok := c.send.take()
+		if !ok {
+			break
+		}
+		for _, msg := range msgs {
+			if failed {
+				break // keep draining until the loop drops the connection
+			}
+			_ = c.ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if err := c.ws.WriteMessage(websocket.TextMessage, msg); err != nil {
+				c.ws.Close()
+				failed = true
+			}
+		}
+	}
+	c.ws.Close()
+}

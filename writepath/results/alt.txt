@@ -1,0 +1,127 @@
+# KV: one messages.send = 2 point reads + batch(message, index key, log entry)
+kv engine=pebble conc=1 sync=false order=locked | 24606 writes/s | p50 0.031 p99 0.124 ms | log entries 20000 | commit-order inversions 0
+kv engine=pebble conc=1 sync=false order=locked | 26859 writes/s | p50 0.028 p99 0.138 ms | log entries 20000 | commit-order inversions 0
+kv engine=pebble conc=1 sync=false order=locked | 27560 writes/s | p50 0.028 p99 0.121 ms | log entries 20000 | commit-order inversions 0
+kv engine=pebble conc=1 sync=true order=locked | 3372 writes/s | p50 0.262 p99 0.864 ms | log entries 20000 | commit-order inversions 0
+kv engine=pebble conc=1 sync=true order=locked | 3368 writes/s | p50 0.263 p99 0.849 ms | log entries 20000 | commit-order inversions 0
+kv engine=pebble conc=1 sync=true order=locked | 3423 writes/s | p50 0.258 p99 0.828 ms | log entries 20000 | commit-order inversions 0
+kv engine=pebble conc=8 sync=false order=locked | 47197 writes/s | p50 0.076 p99 1.153 ms | log entries 20000 | commit-order inversions 30
+kv engine=pebble conc=8 sync=false order=locked | 42855 writes/s | p50 0.087 p99 1.344 ms | log entries 20000 | commit-order inversions 44
+kv engine=pebble conc=8 sync=false order=locked | 44595 writes/s | p50 0.098 p99 1.153 ms | log entries 20000 | commit-order inversions 27
+kv engine=pebble conc=8 sync=true order=locked | 4630 writes/s | p50 1.649 p99 4.091 ms | log entries 20000 | commit-order inversions 38
+kv engine=pebble conc=8 sync=true order=locked | 4764 writes/s | p50 1.605 p99 3.585 ms | log entries 20000 | commit-order inversions 26
+kv engine=pebble conc=8 sync=true order=locked | 4452 writes/s | p50 1.747 p99 3.815 ms | log entries 20000 | commit-order inversions 40
+kv engine=pebble conc=8 sync=true order=free | 12589 writes/s | p50 0.560 p99 2.338 ms | log entries 20000 | commit-order inversions 4537
+kv engine=pebble conc=8 sync=true order=free | 12035 writes/s | p50 0.602 p99 2.048 ms | log entries 20000 | commit-order inversions 4665
+kv engine=pebble conc=8 sync=true order=free | 11389 writes/s | p50 0.625 p99 2.311 ms | log entries 20000 | commit-order inversions 4743
+kv engine=pebble read row-by-id                   93293 ops/s    10.7 us/op (1 rows/op)
+kv engine=pebble read row-by-id                  108279 ops/s     9.2 us/op (1 rows/op)
+kv engine=pebble read row-by-id                  100748 ops/s     9.9 us/op (1 rows/op)
+kv engine=rocksdb conc=1 sync=false order=locked | 34206 writes/s | p50 0.024 p99 0.070 ms | log entries 20000 | commit-order inversions 0
+kv engine=rocksdb conc=1 sync=false order=locked | 36582 writes/s | p50 0.024 p99 0.068 ms | log entries 20000 | commit-order inversions 0
+kv engine=rocksdb conc=1 sync=false order=locked | 35758 writes/s | p50 0.025 p99 0.067 ms | log entries 20000 | commit-order inversions 0
+kv engine=rocksdb conc=1 sync=true order=locked | 4181 writes/s | p50 0.209 p99 0.577 ms | log entries 20000 | commit-order inversions 0
+kv engine=rocksdb conc=1 sync=true order=locked | 3485 writes/s | p50 0.234 p99 0.663 ms | log entries 20000 | commit-order inversions 0
+kv engine=rocksdb conc=1 sync=true order=locked | 3838 writes/s | p50 0.232 p99 0.640 ms | log entries 20000 | commit-order inversions 0
+kv engine=rocksdb conc=8 sync=false order=locked | 21721 writes/s | p50 0.060 p99 1.529 ms | log entries 20000 | commit-order inversions 157
+kv engine=rocksdb conc=8 sync=false order=locked | 21429 writes/s | p50 0.056 p99 1.533 ms | log entries 20000 | commit-order inversions 147
+kv engine=rocksdb conc=8 sync=false order=locked | 20755 writes/s | p50 0.064 p99 1.322 ms | log entries 20000 | commit-order inversions 92
+kv engine=rocksdb conc=8 sync=true order=locked | 4090 writes/s | p50 1.853 p99 4.740 ms | log entries 20000 | commit-order inversions 52
+kv engine=rocksdb conc=8 sync=true order=locked | 3752 writes/s | p50 2.002 p99 5.060 ms | log entries 20000 | commit-order inversions 56
+kv engine=rocksdb conc=8 sync=true order=locked | 3718 writes/s | p50 1.953 p99 5.191 ms | log entries 20000 | commit-order inversions 22
+kv engine=rocksdb conc=8 sync=true order=free | 9997 writes/s | p50 0.700 p99 1.801 ms | log entries 20000 | commit-order inversions 12691
+kv engine=rocksdb conc=8 sync=true order=free | 11344 writes/s | p50 0.668 p99 1.523 ms | log entries 20000 | commit-order inversions 12656
+kv engine=rocksdb conc=8 sync=true order=free | 11109 writes/s | p50 0.676 p99 2.020 ms | log entries 20000 | commit-order inversions 12614
+kv engine=rocksdb read row-by-id                  379161 ops/s     2.6 us/op (1 rows/op)
+kv engine=rocksdb read row-by-id                  317659 ops/s     3.1 us/op (1 rows/op)
+kv engine=rocksdb read row-by-id                  374123 ops/s     2.7 us/op (1 rows/op)
+# SQLite, same logical write (conv + role reads, insert message, Go-rendered log row), prepared
+driver=modernc mode=single conc=1 batch=64 shards=1 sync=NORMAL reads=true validate=false call=false capture=go prepared=true savepoint=true imm=false | 4960 w/s | 201.6 us/w | p50 0.108 p99 0.771 ms | avgbatch 0.0 | failed 0
+driver=modernc mode=single conc=1 batch=64 shards=1 sync=NORMAL reads=true validate=false call=false capture=go prepared=true savepoint=true imm=false | 4801 w/s | 208.3 us/w | p50 0.110 p99 0.805 ms | avgbatch 0.0 | failed 0
+driver=modernc mode=single conc=1 batch=64 shards=1 sync=NORMAL reads=true validate=false call=false capture=go prepared=true savepoint=true imm=false | 5139 w/s | 194.6 us/w | p50 0.097 p99 0.758 ms | avgbatch 0.0 | failed 0
+driver=modernc mode=single conc=8 batch=64 shards=1 sync=NORMAL reads=true validate=false call=false capture=go prepared=true savepoint=true imm=false | 5132 w/s | 194.9 us/w | p50 0.672 p99 16.485 ms | avgbatch 0.0 | failed 0
+driver=modernc mode=single conc=8 batch=64 shards=1 sync=NORMAL reads=true validate=false call=false capture=go prepared=true savepoint=true imm=false | 4843 w/s | 206.5 us/w | p50 0.717 p99 17.151 ms | avgbatch 0.0 | failed 0
+driver=modernc mode=single conc=8 batch=64 shards=1 sync=NORMAL reads=true validate=false call=false capture=go prepared=true savepoint=true imm=false | 4930 w/s | 202.9 us/w | p50 0.716 p99 16.727 ms | avgbatch 0.0 | failed 0
+driver=modernc mode=group conc=8 batch=64 shards=1 sync=NORMAL reads=true validate=false call=false capture=go prepared=true savepoint=false imm=false | 7435 w/s | 134.5 us/w | p50 0.643 p99 15.439 ms | avgbatch 3.9 | failed 0
+driver=modernc mode=group conc=8 batch=64 shards=1 sync=NORMAL reads=true validate=false call=false capture=go prepared=true savepoint=false imm=false | 7566 w/s | 132.2 us/w | p50 0.622 p99 15.822 ms | avgbatch 4.0 | failed 0
+driver=modernc mode=group conc=8 batch=64 shards=1 sync=NORMAL reads=true validate=false call=false capture=go prepared=true savepoint=false imm=false | 6685 w/s | 149.6 us/w | p50 0.805 p99 16.486 ms | avgbatch 4.0 | failed 0
+driver=modernc mode=single conc=1 batch=64 shards=1 sync=FULL reads=true validate=false call=false capture=go prepared=true savepoint=true imm=false | 2247 w/s | 445.1 us/w | p50 0.380 p99 1.323 ms | avgbatch 0.0 | failed 0
+driver=modernc mode=single conc=1 batch=64 shards=1 sync=FULL reads=true validate=false call=false capture=go prepared=true savepoint=true imm=false | 2307 w/s | 433.4 us/w | p50 0.368 p99 1.489 ms | avgbatch 0.0 | failed 0
+driver=modernc mode=single conc=1 batch=64 shards=1 sync=FULL reads=true validate=false call=false capture=go prepared=true savepoint=true imm=false | 2176 w/s | 459.6 us/w | p50 0.393 p99 1.572 ms | avgbatch 0.0 | failed 0
+driver=modernc mode=single conc=8 batch=64 shards=1 sync=FULL reads=true validate=false call=false capture=go prepared=true savepoint=true imm=false | 2033 w/s | 491.9 us/w | p50 2.675 p99 18.253 ms | avgbatch 0.0 | failed 0
+driver=modernc mode=single conc=8 batch=64 shards=1 sync=FULL reads=true validate=false call=false capture=go prepared=true savepoint=true imm=false | 2036 w/s | 491.2 us/w | p50 2.723 p99 17.225 ms | avgbatch 0.0 | failed 0
+driver=modernc mode=single conc=8 batch=64 shards=1 sync=FULL reads=true validate=false call=false capture=go prepared=true savepoint=true imm=false | 1818 w/s | 550.0 us/w | p50 3.088 p99 19.158 ms | avgbatch 0.0 | failed 0
+driver=modernc mode=group conc=8 batch=64 shards=1 sync=FULL reads=true validate=false call=false capture=go prepared=true savepoint=false imm=false | 3769 w/s | 265.3 us/w | p50 1.861 p99 10.060 ms | avgbatch 4.0 | failed 0
+driver=modernc mode=group conc=8 batch=64 shards=1 sync=FULL reads=true validate=false call=false capture=go prepared=true savepoint=false imm=false | 3940 w/s | 253.8 us/w | p50 1.685 p99 9.454 ms | avgbatch 4.0 | failed 0
+driver=modernc mode=group conc=8 batch=64 shards=1 sync=FULL reads=true validate=false call=false capture=go prepared=true savepoint=false imm=false | 4338 w/s | 230.5 us/w | p50 1.563 p99 9.188 ms | avgbatch 4.0 | failed 0
+sqlite driver=modernc read row-by-id                   96958 ops/s    10.3 us/op (1 rows/op)
+sqlite driver=modernc read row-by-id                   98571 ops/s    10.1 us/op (1 rows/op)
+sqlite driver=modernc read row-by-id                   97549 ops/s    10.3 us/op (1 rows/op)
+sqlite driver=mattn read row-by-id                  164636 ops/s     6.1 us/op (1 rows/op)
+sqlite driver=mattn read row-by-id                  156468 ops/s     6.4 us/op (1 rows/op)
+sqlite driver=mattn read row-by-id                  153762 ops/s     6.5 us/op (1 rows/op)
+# BEGIN CONCURRENT (SQLite bedrock branch via ncruces bcw2, wazero)
+bcw2 txlock=deferred conc=8 log=trigger work=0s | 1331 writes/s | p50 3.772 p99 30.791 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=deferred conc=8 log=trigger work=0s | 1396 writes/s | p50 3.664 p99 27.714 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=deferred conc=8 log=trigger work=0s | 1443 writes/s | p50 3.498 p99 26.629 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=1 log=trigger work=0s | 1287 writes/s | p50 0.614 p99 2.973 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=1 log=trigger work=0s | 1298 writes/s | p50 0.580 p99 3.107 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=1 log=trigger work=0s | 1242 writes/s | p50 0.662 p99 3.482 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=8 log=trigger work=0s | 1419 writes/s | p50 0.980 p99 54.223 ms | conflicts 21241 (2.12 per write) | seq-order inversions 1877
+bcw2 txlock=concurrent conc=8 log=trigger work=0s | 1316 writes/s | p50 1.409 p99 57.802 ms | conflicts 21877 (2.19 per write) | seq-order inversions 1940
+bcw2 txlock=concurrent conc=8 log=trigger work=0s | 1406 writes/s | p50 1.296 p99 53.436 ms | conflicts 21633 (2.16 per write) | seq-order inversions 1877
+bcw2 txlock=deferred conc=8 log=rowid work=0s | 1336 writes/s | p50 3.828 p99 29.939 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=deferred conc=8 log=rowid work=0s | 1441 writes/s | p50 3.539 p99 27.430 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=deferred conc=8 log=rowid work=0s | 1263 writes/s | p50 3.969 p99 34.282 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=1 log=rowid work=0s | 1311 writes/s | p50 0.623 p99 2.283 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=1 log=rowid work=0s | 1444 writes/s | p50 0.532 p99 2.675 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=1 log=rowid work=0s | 1287 writes/s | p50 0.666 p99 2.055 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=8 log=rowid work=0s | 1305 writes/s | p50 1.472 p99 55.297 ms | conflicts 22402 (2.24 per write) | seq-order inversions 1876
+bcw2 txlock=concurrent conc=8 log=rowid work=0s | 1325 writes/s | p50 1.322 p99 55.906 ms | conflicts 21735 (2.17 per write) | seq-order inversions 1844
+bcw2 txlock=concurrent conc=8 log=rowid work=0s | 1618 writes/s | p50 0.797 p99 51.781 ms | conflicts 21462 (2.15 per write) | seq-order inversions 1801
+bcw2 txlock=deferred conc=8 log=none work=0s | 2148 writes/s | p50 2.386 p99 21.917 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=deferred conc=8 log=none work=0s | 2096 writes/s | p50 2.436 p99 22.036 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=deferred conc=8 log=none work=0s | 2365 writes/s | p50 2.194 p99 20.289 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=1 log=none work=0s | 2132 writes/s | p50 0.382 p99 1.208 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=1 log=none work=0s | 1895 writes/s | p50 0.437 p99 1.406 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=1 log=none work=0s | 1937 writes/s | p50 0.435 p99 1.241 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=8 log=none work=0s | 2037 writes/s | p50 0.522 p99 46.466 ms | conflicts 18524 (1.85 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=8 log=none work=0s | 2220 writes/s | p50 0.840 p99 36.670 ms | conflicts 19239 (1.92 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=8 log=none work=0s | 2391 writes/s | p50 0.666 p99 33.003 ms | conflicts 19493 (1.95 per write) | seq-order inversions 0
+bcw2 txlock=deferred conc=8 log=trigger work=1ms | 554 writes/s | p50 10.648 p99 57.459 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=deferred conc=8 log=trigger work=1ms | 533 writes/s | p50 10.812 p99 62.992 ms | conflicts 0 (0.00 per write) | seq-order inversions 0
+bcw2 txlock=deferred conc=8 log=trigger work=1ms | 536 writes/s | p50 10.716 p99 62.284 ms | conflicts 0 (0.00 per write) | seq-order inversions 1
+bcw2 txlock=concurrent conc=8 log=trigger work=1ms | 528 writes/s | p50 4.772 p99 108.392 ms | conflicts 29027 (2.90 per write) | seq-order inversions 602
+bcw2 txlock=concurrent conc=8 log=trigger work=1ms | 519 writes/s | p50 4.603 p99 113.636 ms | conflicts 28872 (2.89 per write) | seq-order inversions 1080
+bcw2 txlock=concurrent conc=8 log=trigger work=1ms | 508 writes/s | p50 4.026 p99 124.210 ms | conflicts 28048 (2.80 per write) | seq-order inversions 1120
+bcw2 txlock=concurrent conc=8 log=none work=1ms | 591 writes/s | p50 4.284 p99 96.971 ms | conflicts 28670 (2.87 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=8 log=none work=1ms | 577 writes/s | p50 4.192 p99 100.993 ms | conflicts 28489 (2.85 per write) | seq-order inversions 0
+bcw2 txlock=concurrent conc=8 log=none work=1ms | 583 writes/s | p50 4.054 p99 107.674 ms | conflicts 28505 (2.85 per write) | seq-order inversions 0
+# Turso (tursogo v0.8.4)
+turso mode=wal conc=8 log=trigger | 418 writes/s | p50 18.282 p99 29.115 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 4000, seq gaps 0
+turso mode=wal conc=8 log=trigger | 398 writes/s | p50 19.782 p99 31.553 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 4000, seq gaps 0
+turso mode=wal conc=8 log=trigger | 379 writes/s | p50 20.346 p99 40.407 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 4000, seq gaps 0
+turso mode=mvcc conc=1 log=trigger | 234 writes/s | p50 4.030 p99 8.410 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 4000, seq gaps 0
+turso mode=mvcc conc=1 log=trigger | 241 writes/s | p50 3.910 p99 9.295 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 4000, seq gaps 0
+turso mode=mvcc conc=1 log=trigger | 260 writes/s | p50 3.598 p99 7.276 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 4000, seq gaps 0
+turso mode=mvcc conc=8 log=trigger | 168 writes/s | p50 40.865 p99 151.687 ms | conflicts 2802 (1.40 per write) | commit-order inversions of seq 74 | log rows 4000, seq gaps 996
+turso mode=mvcc conc=8 log=trigger | 159 writes/s | p50 45.877 p99 161.733 ms | conflicts 2617 (1.31 per write) | commit-order inversions of seq 75 | log rows 4000, seq gaps 954
+turso mode=mvcc conc=8 log=trigger | 165 writes/s | p50 43.707 p99 148.318 ms | conflicts 2874 (1.44 per write) | commit-order inversions of seq 64 | log rows 4000, seq gaps 967
+turso mode=wal conc=8 log=rowid | 389 writes/s | p50 19.892 p99 32.124 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 4000, seq gaps 0
+turso mode=wal conc=8 log=rowid | 445 writes/s | p50 17.226 p99 28.550 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 4000, seq gaps 0
+turso mode=wal conc=8 log=rowid | 440 writes/s | p50 17.412 p99 27.939 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 4000, seq gaps 0
+turso mode=mvcc conc=1 log=rowid | 413 writes/s | p50 2.247 p99 4.934 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 4000, seq gaps 0
+turso mode=mvcc conc=1 log=rowid | 430 writes/s | p50 2.153 p99 4.969 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 4000, seq gaps 0
+turso mode=mvcc conc=1 log=rowid | 429 writes/s | p50 2.164 p99 4.773 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 4000, seq gaps 0
+turso mode=mvcc conc=8 log=rowid | 937 writes/s | p50 7.930 p99 18.805 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 233 | log rows 4000, seq gaps 0
+turso mode=mvcc conc=8 log=rowid | 971 writes/s | p50 7.515 p99 19.422 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 252 | log rows 4000, seq gaps 0
+turso mode=mvcc conc=8 log=rowid | 934 writes/s | p50 7.788 p99 21.148 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 265 | log rows 4000, seq gaps 0
+turso mode=wal conc=8 log=none | 474 writes/s | p50 16.001 p99 34.510 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 0, seq gaps 0
+turso mode=wal conc=8 log=none | 465 writes/s | p50 16.557 p99 26.971 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 0, seq gaps 0
+turso mode=wal conc=8 log=none | 443 writes/s | p50 17.860 p99 29.726 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 0, seq gaps 0
+turso mode=mvcc conc=1 log=none | 466 writes/s | p50 2.014 p99 3.902 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 0, seq gaps 0
+turso mode=mvcc conc=1 log=none | 465 writes/s | p50 1.963 p99 6.279 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 0, seq gaps 0
+turso mode=mvcc conc=1 log=none | 453 writes/s | p50 2.132 p99 4.088 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 0, seq gaps 0
+turso mode=mvcc conc=8 log=none | 1060 writes/s | p50 6.828 p99 18.611 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 0, seq gaps 0
+turso mode=mvcc conc=8 log=none | 942 writes/s | p50 7.667 p99 21.538 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 0, seq gaps 0
+turso mode=mvcc conc=8 log=none | 922 writes/s | p50 7.938 p99 20.797 ms | conflicts 0 (0.00 per write) | commit-order inversions of seq 0 | log rows 0, seq gaps 0
