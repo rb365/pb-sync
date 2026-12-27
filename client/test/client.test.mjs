@@ -1,4 +1,4 @@
-// node --test client/test/   (builds and starts a real server)
+// node --test client/test/*.test.mjs   (builds and starts a real server)
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { connect } from "../pbsync.js";

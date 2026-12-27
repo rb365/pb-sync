@@ -15,7 +15,9 @@ any prototype run.
   `messages.send` and role methods). Change log by SQLite triggers; one sync loop; shared
   subscriptions; a routing index from log entries to subscriptions; exactly-once method
   calls whose ack arrives in the same frame as their effects; resume after reconnect.
-- `client/pbsync.js` a 271-line dependency-free client.
+- Presence (who is in a room, with a small per-member state) and a WebSocket heartbeat,
+  added on 27 December. Presence is in memory only and was not benchmarked.
+- `client/pbsync.js` a dependency-free client.
 - `bench/` the load harness and the PocketBase and Meteor baselines' adapters.
 - `writepath/` the write-path investigation (timers, standalone engine tests).
 - `turso-eval/` the evaluation on the user's patched Turso build.

@@ -130,7 +130,7 @@ func setup(app core.App, r *router.Router[*core.RequestEvent], syncFlag string, 
 
 func notFound(what string) error { return &pbsync.Error{Code: "not_found", Message: "no such " + what} }
 
-// registerDemo registers the demo queries and methods (PLAN.md "Demo queries and methods").
+// registerDemo registers the demo queries, methods and presence (PLAN.md "Demo queries and methods").
 func registerDemo(eng *pbsync.Engine) {
 	author := func() *pbsync.Q { return pbsync.From("users").Fields("name") }
 
@@ -147,24 +147,49 @@ func registerDemo(eng *pbsync.Engine) {
 			Node(), nil
 	})
 
-	eng.Query("conversation", func(c *pbsync.QueryCtx, a pbsync.Args) (*pbsync.Node, error) {
-		conv := a.Str("conversation")
+	// conversationAccess is the read rule of a conversation: agents of its
+	// workspace (agent = true) and its customers.
+	conversationAccess := func(c *pbsync.QueryCtx, conv string) (agent bool, err error) {
 		var ws string
 		if err := c.QueryRow("SELECT workspace FROM conversations WHERE id = ?", conv).Scan(&ws); err != nil {
-			return nil, notFound("conversation")
+			return false, notFound("conversation")
+		}
+		switch {
+		case c.HasRole(ws, "agent", "admin"):
+			return true, nil
+		case c.HasRole(conv, "customer"):
+			return false, nil
+		}
+		return false, pbsync.Forbidden("no access to this conversation")
+	}
+
+	eng.Query("conversation", func(c *pbsync.QueryCtx, a pbsync.Args) (*pbsync.Node, error) {
+		conv := a.Str("conversation")
+		agent, err := conversationAccess(c, conv)
+		if err != nil {
+			return nil, err
 		}
 		messages := pbsync.From("messages").Fields("text", "author", "internal", "created").
 			OrderDesc("created").Limit(50).One("author", "author", author())
-		switch {
-		case c.HasRole(ws, "agent", "admin"):
-		case c.HasRole(conv, "customer"):
+		if !agent {
 			messages.Where("internal", false)
-		default:
-			return nil, pbsync.Forbidden("no access to this conversation")
 		}
 		return pbsync.From("conversations").Where("id", conv).
 			Fields("subject", "status", "customer", "workspace", "updated").
 			Many("messages", "conversation", messages).Node(), nil
+	})
+
+	// Who has the conversation open; the demo UI sets the state {typing: bool}.
+	eng.Presence("conversation", func(c *pbsync.QueryCtx, a pbsync.Args) (*pbsync.Room, error) {
+		conv := a.Str("conversation")
+		if _, err := conversationAccess(c, conv); err != nil {
+			return nil, err
+		}
+		var name string
+		if err := c.QueryRow("SELECT name FROM users WHERE id = ?", c.User).Scan(&name); err != nil {
+			return nil, err
+		}
+		return &pbsync.Room{Key: conv, Info: map[string]any{"name": name}}, nil
 	})
 
 	// conversation loads a conversation and reports whether the caller is an agent of its workspace.

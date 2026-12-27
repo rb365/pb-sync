@@ -132,6 +132,9 @@ Client to server:
 {"t":"sub","id":"<client sub id>","q":"inbox","args":{...},"since":<seq, optional>}
 {"t":"unsub","id":"<client sub id>"}
 {"t":"call","id":"<uuid>","m":"messages.send","args":{...}}
+{"t":"pjoin","id":"<client join id>","p":"<presence name>","args":{...},"state":{...}}
+{"t":"pset","id":"<client join id>","state":{...}}
+{"t":"pleave","id":"<client join id>"}
 ```
 
 Server to client:
@@ -142,6 +145,9 @@ Server to client:
  "subs":[{"id":"<client sub id>","reset":true,"shape":[...],"ch":[...]}],
  "acks":[{"id":"<call id>","result":...} | {"id":"<call id>","error":{"code":"...","message":"..."}}]}
 {"t":"err","code":"auth"|"proto","message":"..."}
+{"t":"presence","id":"<client join id>","self":"<member id>","full":[[member,user,info,state],...]}
+{"t":"presence","id":"<client join id>","ch":[["j",member,user,info,state],["s",member,state],["l",member]]}
+{"t":"presence","id":"<client join id>","err":{"code":"...","message":"..."}}
 ```
 
 - `seq` is the log position the frame brings the client to.
@@ -154,6 +160,38 @@ Server to client:
   the client clears that query's data.
 - `build` changes on every server build; a client that sees a different build after a
   reconnect should report it (the demo UI reloads).
+
+### Presence
+
+Presence (who is here, typing) is ephemeral: in memory only, never in `_changes`, not part
+of `sync` frames or `seq`, and without resume. After a reconnect the client joins again and
+gets a fresh snapshot.
+
+- A *presence function* registered with `eng.Presence(name, fn)` checks roles and returns
+  `Room{Key, Info}`. Joins of the same presence name with the same key see each other. It runs
+  in a read transaction of its own, outside the sync loop.
+- `pjoin` is answered with a snapshot (`full`, which includes the joiner; `self` is its member
+  id) or an `err`. The join id is chosen by the client and unique among the connection's joins.
+  A member is one (connection, join); member ids are never reused within a server process.
+  `user` and `info` come from the server; a client can only change its own `state` (`pset`
+  replaces it; an absent state is `null`).
+- `ch` lists what changed since the member was last told: `j` joined, `s` state changed, `l`
+  left, at most one entry per member. Changes are collected per room and sent at most once per
+  `Options.PresenceFlush` (50 ms), with only the latest state; a member that joins and leaves
+  in between is not reported. A member's own state changes are not echoed to it.
+- After an `err` the join with that id no longer exists. Codes: whatever error the presence
+  function returned at join (`forbidden`, `not_found`, ...), `unknown` (presence name),
+  `too_large` (state over 2048 bytes, on `pjoin` or `pset`), `too_many` (over 32 joins on the
+  connection), `room_full` (1000 members), `duplicate` (join id in use; this ends the existing
+  join as well). `pset` and `pleave` for a join that does not exist are ignored.
+- A change to a user's `roles` runs the presence function of each of the user's joins again:
+  an error ends the join with `forbidden`, a different key with `changed`.
+
+### Heartbeat
+
+The server sends a WebSocket ping on every connection each `Options.Ping` (20 s; negative
+turns it off). A connection that has sent nothing, neither a frame nor a pong, for
+2 x Ping + 5 s is dropped. WebSocket clients answer pings by themselves as long as they read.
 
 ## Schema and seed
 
@@ -200,6 +238,7 @@ Demo queries and methods (in `main.go`):
 
 - query `inbox {workspace}`: open conversations of the workspace, each with its latest message and that message's author. Requires role `agent` or `admin` on the workspace.
 - query `conversation {conversation}`: the conversation, its latest 50 messages, each with author. Agents of its workspace see everything; a user with role `customer` on the conversation sees only `internal = false`.
+- presence `conversation {conversation}`: who has the conversation open; same access rule as the query, `info` is `{name}`, the demo UI sets the state `{typing}`
 - method `messages.send {conversation, text, internal}`
 - method `conversations.setStatus {conversation, status}`
 - method `roles.grant {user, role, scope}` and `roles.revoke {user, role, scope}` (role `admin` on the workspace)

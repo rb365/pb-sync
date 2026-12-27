@@ -10,8 +10,9 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 )
 
-// conn is one WebSocket connection. subs and closed are owned by the loop;
-// only the loop puts frames into send (and closes it).
+// conn is one WebSocket connection. subs and closed are owned by the loop,
+// joins by presence.mu. The loop and presence put frames into send; only the
+// loop closes it.
 type conn struct {
 	id     uint64
 	user   string
@@ -19,10 +20,12 @@ type conn struct {
 	send   *sendQueue
 	subs   map[string]*connSub
 	closed bool
+	joins  map[string]*member // presence joins by client id; nil until the first
+	ping   *time.Timer        // heartbeat; nil with Options.Ping < 0
 }
 
-// sendQueue holds a connection's outgoing frames: filled by the loop, emptied
-// by the connection's writer. It grows with the backlog; a channel sized for
+// sendQueue holds a connection's outgoing frames: filled by the loop and by
+// presence, emptied by the connection's writer. It grows with the backlog; a channel sized for
 // the largest allowed backlog costs 24 KB per connection at the default of
 // 1024 frames, most of the memory of an idle connection.
 type sendQueue struct {
@@ -41,9 +44,14 @@ func (s *sendQueue) signal() {
 	}
 }
 
-// put queues a frame; false when max frames are already waiting.
+// put queues a frame; false when max frames are already waiting. A closed
+// queue discards it (presence can send while the loop drops the connection).
 func (s *sendQueue) put(msg []byte, max int) bool {
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return true
+	}
 	if len(s.q) >= max {
 		s.mu.Unlock()
 		return false
@@ -97,6 +105,9 @@ type inMsg struct {
 	M     string  `json:"m"`
 	Args  Args    `json:"args"`
 	Since *uint64 `json:"since"`
+
+	P     string          `json:"p"`     // pjoin
+	State json.RawMessage `json:"state"` // pjoin, pset
 }
 
 func protoErr(code, msg string) []byte {
@@ -141,6 +152,7 @@ func (e *Engine) HandleWS(re *core.RequestEvent) error {
 	}
 	go c.writer()
 	e.push(request{kind: reqConn, c: c})
+	e.startHeartbeat(c)
 	// The connection is hijacked, so the handler can return: reading on a
 	// new goroutine frees this one's stack (the HTTP server and PocketBase's
 	// middleware chain, tens of KB per connection) for the connection's life.
@@ -148,11 +160,46 @@ func (e *Engine) HandleWS(re *core.RequestEvent) error {
 	return nil
 }
 
+// startHeartbeat pings the connection every Options.Ping. A connection that
+// is alive answers; one that has sent nothing for 2*Ping+5s runs into its read
+// deadline, which ends the reader and so drops it like any closed connection.
+func (e *Engine) startHeartbeat(c *conn) {
+	if e.opts.Ping < 0 {
+		return
+	}
+	c.ws.SetPongHandler(func(string) error { e.alive(c); return nil })
+	pong := c.ws.PingHandler()
+	c.ws.SetPingHandler(func(s string) error { e.alive(c); return pong(s) })
+	// Created stopped, so that c.ping is set before the function can run.
+	c.ping = time.AfterFunc(time.Hour, func() {
+		// WriteControl may run concurrently with the writer. An error means
+		// the connection is closed or stuck: the reader or the writer ends it.
+		if c.ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(10*time.Second)) == nil {
+			c.ping.Reset(e.opts.Ping)
+		}
+	})
+	c.ping.Reset(e.opts.Ping)
+}
+
+// alive extends the read deadline (called on the reader goroutine only).
+func (e *Engine) alive(c *conn) {
+	if e.opts.Ping > 0 {
+		_ = c.ws.SetReadDeadline(time.Now().Add(2*e.opts.Ping + 5*time.Second))
+	}
+}
+
 // read handles a connection's messages until it closes.
 func (e *Engine) read(c *conn) {
-	defer e.push(request{kind: reqGone, c: c})
+	defer func() {
+		if c.ping != nil {
+			c.ping.Stop()
+		}
+		e.presence.drop(c)
+		e.push(request{kind: reqGone, c: c})
+	}()
 	ws := c.ws
 	for {
+		e.alive(c)
 		_, data, err := ws.ReadMessage()
 		if err != nil {
 			ws.Close()
@@ -173,6 +220,12 @@ func (e *Engine) read(c *conn) {
 			// order they were sent (as Meteor does), at the cost of not reading
 			// that connection's next message until the method returns.
 			e.call(c, m.ID, m.M, m.Args)
+		case "pjoin": // inline as well: a pset after it finds the join
+			e.presence.join(c, m.ID, m.P, m.Args, m.State)
+		case "pset":
+			e.presence.set(c, m.ID, m.State)
+		case "pleave":
+			e.presence.leave(c, m.ID)
 		default:
 			e.push(request{kind: reqRaw, c: c, msg: protoErr("proto", "unknown message type "+jq(m.T))})
 		}

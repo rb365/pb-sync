@@ -69,6 +69,7 @@ const (
 	reqUnsub
 	reqAck
 	reqRaw
+	reqSlow // presence found the connection's queue full
 )
 
 type request struct {
@@ -261,7 +262,11 @@ func (e *Engine) iterate() error {
 
 	ph.applied = time.Now()
 
-	// 2. Revocation: a roles change re-resolves the affected users' subscriptions.
+	// 2. Revocation: a roles change re-resolves the affected users' subscriptions
+	// (and, on another goroutine, their presence joins).
+	if len(roleUsers) > 0 && len(e.presence.fns) > 0 {
+		go e.presence.recheck(roleUsers)
+	}
 	for _, c := range e.conns {
 		if len(roleUsers) == 0 {
 			break
@@ -297,6 +302,8 @@ func (e *Engine) iterate() error {
 			if !r.c.closed {
 				frameOf(r.c).raw = append(frameOf(r.c).raw, r.msg)
 			}
+		case reqSlow:
+			e.dropSlow(r.c)
 		}
 	}
 	waiting := e.pending[:0]
@@ -515,10 +522,17 @@ func (e *Engine) dropConn(c *conn) {
 // sendTo queues a message; a connection whose queue is full cannot keep up and is closed.
 func (e *Engine) sendTo(c *conn, msg []byte) {
 	if !c.send.put(msg, e.opts.Queue) {
-		e.app.Logger().Warn("pbsync: closing slow connection", "user", c.user)
-		e.dropConn(c)
-		c.closeNow()
+		e.dropSlow(c)
 	}
+}
+
+func (e *Engine) dropSlow(c *conn) {
+	if c.closed {
+		return
+	}
+	e.app.Logger().Warn("pbsync: closing slow connection", "user", c.user)
+	e.dropConn(c)
+	c.closeNow()
 }
 
 func (e *Engine) prune(pos uint64) {

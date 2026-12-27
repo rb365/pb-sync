@@ -10,6 +10,8 @@ engine. It is a new design:
 - **Writes** are methods: Go functions that run in a transaction.
 - **The client** keeps one store per subscribed query and receives row-level deltas.
 - **No optimistic updates.** Acks arrive in the same frame as the write's effects.
+- **Presence.** Who is in a room, plus a small state each member sets for itself such as
+  "typing". It is kept in memory only, and a server-side function decides who may join.
 
 ## Where to read
 
@@ -63,6 +65,34 @@ build sets and why; a plain `go build -tags mattn` is refused on purpose.
 With `--group-commit`, a method can run twice, so methods must have no side effects
 outside their transaction.
 
+## Presence
+
+On the server, a presence function checks access and names the room:
+
+```go
+eng.Presence("conversation", func(c *pbsync.QueryCtx, a pbsync.Args) (*pbsync.Room, error) {
+    conv := a.Str("conversation")
+    if !c.HasRole(conv, "customer") { // the demo also admits the workspace's agents
+        return nil, pbsync.Forbidden("no access to this conversation")
+    }
+    return &pbsync.Room{Key: conv, Info: map[string]any{"name": "..."}}, nil
+})
+```
+
+On the client:
+
+```js
+const room = client.presence("conversation", { conversation: id }, { typing: false },
+  (members) => { /* Map: member id -> {user, info, state, self} */ });
+room.set({ typing: true });
+room.leave();
+```
+
+`user` and `info` come from the server; a client can only change its own `state`.
+Changes are batched per room every 50 ms. A member disappears when its connection ends,
+and the server pings every connection so that dead ones are noticed within 45 seconds.
+`PLAN.md` has the wire protocol and the limits.
+
 ## Tests
 
 ```bash
@@ -74,10 +104,11 @@ cd server && ./build.sh test-c
 ```
 
 ```bash
-node --test client/test/
+node --test client/test/*.test.mjs
 ```
 
-The client tests build and start a real server. `demo.e2e.mjs` also needs Playwright.
+The client tests build and start a real server. The browser test of the demo,
+`node client/test/demo.e2e.mjs`, also needs Playwright.
 
 ## Benchmarks
 

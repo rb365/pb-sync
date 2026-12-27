@@ -179,6 +179,8 @@ type client struct {
 	closed  bool
 	nframes int
 	bytes   int
+
+	presence map[string]*mPresence // by join id
 }
 
 func dial(t *testing.T, ts *testServer, user string) *client {
@@ -187,7 +189,7 @@ func dial(t *testing.T, ts *testServer, user string) *client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &client{t: t, ws: ws, subs: map[string]*mSub{}, acks: map[string]ack{}}
+	c := &client{t: t, ws: ws, subs: map[string]*mSub{}, acks: map[string]ack{}, presence: map[string]*mPresence{}}
 	c.cond = sync.NewCond(&c.mu)
 	if err := ws.WriteJSON(map[string]any{"t": "auth", "token": ts.token(user)}); err != nil {
 		t.Fatal(err)
@@ -238,6 +240,9 @@ func (c *client) read() {
 		c.mu.Lock()
 		c.nframes++
 		c.bytes += len(data)
+		if f.T == "presence" {
+			c.applyPresence(data)
+		}
 		if f.T == "sync" {
 			for _, e := range f.Subs {
 				s := c.subs[e.ID]

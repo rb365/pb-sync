@@ -36,7 +36,13 @@ type Options struct {
 	Timing       bool                                 // record where the write path and the loop spend time (Engine.Timing)
 	LoopDelay    time.Duration                        // start an iteration at most this often after a wake-up (batches writes); default 0
 	PrepareStmts bool                                 // prepare the engine's statements once per write transaction (method.go stmtCache)
-	OpenRead     func(dbPath string) (*sql.DB, error) // opens the loop's read-only connection; default: modernc.org/sqlite
+	OpenRead     func(dbPath string) (*sql.DB, error) // opens the engine's read-only connections; default: modernc.org/sqlite
+
+	Ping             time.Duration // ping connections this often and drop those silent for 2*Ping+5s; default 20s, <0 off
+	PresenceFlush    time.Duration // send a room's presence changes at most this often; default 50ms
+	PresenceMaxState int           // bytes of JSON in one member's state; default 2048
+	PresenceMaxJoins int           // joins per connection; default 32
+	PresenceMaxRoom  int           // members per room; default 1000
 }
 
 // Args are the arguments of a query or method call.
@@ -66,7 +72,8 @@ func errorCode(err error) (string, string) {
 	return "internal", err.Error()
 }
 
-// QueryCtx is passed to query functions. Reads go to the sync loop's snapshot.
+// QueryCtx is passed to query functions, whose reads go to the sync loop's
+// snapshot, and to presence functions, which have a read transaction of their own.
 type QueryCtx struct {
 	User string
 	sn   *snap
@@ -77,7 +84,7 @@ func (c *QueryCtx) HasRole(scope string, roles ...string) bool {
 	return hasRole(c.sn.tx.QueryRow, c.User, scope, roles)
 }
 
-// QueryRow runs a read in the loop's snapshot (e.g. to look up a row's workspace).
+// QueryRow runs a read in that snapshot (e.g. to look up a row's workspace).
 func (c *QueryCtx) QueryRow(q string, args ...any) *sql.Row { return c.sn.tx.QueryRow(q, args...) }
 
 // MethodCtx is passed to methods. App is the transaction's app: every write
@@ -125,7 +132,10 @@ type Engine struct {
 	methods map[string]MethodFunc
 
 	rdb    *sql.DB // the loop's own read connection
+	pdb    *sql.DB // the presence functions' read connection, so that they never hold up the loop
 	schema schema
+
+	presence *presence // in-memory rooms, with a lock of their own
 
 	wake    chan struct{}
 	stop    chan struct{}
@@ -174,6 +184,21 @@ func New(app core.App, opts Options) *Engine {
 	if opts.PruneEvery == 0 {
 		opts.PruneEvery = 30 * time.Second
 	}
+	if opts.Ping == 0 {
+		opts.Ping = 20 * time.Second
+	}
+	if opts.PresenceFlush == 0 {
+		opts.PresenceFlush = 50 * time.Millisecond
+	}
+	if opts.PresenceMaxState == 0 {
+		opts.PresenceMaxState = 2048
+	}
+	if opts.PresenceMaxJoins == 0 {
+		opts.PresenceMaxJoins = 32
+	}
+	if opts.PresenceMaxRoom == 0 {
+		opts.PresenceMaxRoom = 1000
+	}
 	if opts.Build == "" {
 		opts.Build = executableHash()
 	}
@@ -186,6 +211,7 @@ func New(app core.App, opts Options) *Engine {
 		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
 		subs: map[string]*sub{}, ix: newIndex(), idle: map[*sub]struct{}{}, conns: map[uint64]*conn{}, roleSeq: map[string]uint64{},
 	}
+	e.presence = newPresence(e)
 	e.stats.Store(Stats{})
 	if opts.Timing {
 		e.timing = &timing{}
@@ -247,16 +273,12 @@ func (e *Engine) Start() error {
 	if err := installTriggers(e.app, s); err != nil {
 		return fmt.Errorf("install triggers: %w", err)
 	}
-	dbPath := filepath.Join(e.app.DataDir(), "data.db")
-	if e.opts.OpenRead != nil {
-		e.rdb, err = e.opts.OpenRead(dbPath)
-	} else {
-		e.rdb, err = sql.Open("sqlite", dbPath+"?_pragma=busy_timeout(10000)&_pragma=query_only(1)&_pragma=cache_size(-32000)")
-	}
-	if err != nil {
+	if e.rdb, err = e.openRead(); err != nil {
 		return err
 	}
-	e.rdb.SetMaxOpenConns(1)
+	if e.pdb, err = e.openRead(); err != nil { // connects on first use
+		return err
+	}
 	var pos uint64
 	if err := e.rdb.QueryRow("SELECT COALESCE(MAX(seq), 0) FROM _changes").Scan(&pos); err != nil {
 		return err
@@ -266,6 +288,20 @@ func (e *Engine) Start() error {
 	go e.loop()
 	e.startWriter()
 	return nil
+}
+
+// openRead returns a pool of one read-only connection to the data database.
+func (e *Engine) openRead() (db *sql.DB, err error) {
+	dbPath := filepath.Join(e.app.DataDir(), "data.db")
+	if e.opts.OpenRead != nil {
+		db, err = e.opts.OpenRead(dbPath)
+	} else {
+		db, err = sql.Open("sqlite", dbPath+"?_pragma=busy_timeout(10000)&_pragma=query_only(1)&_pragma=cache_size(-32000)")
+	}
+	if err == nil {
+		db.SetMaxOpenConns(1)
+	}
+	return db, err
 }
 
 // Stop ends the loop and closes every connection.
@@ -279,6 +315,9 @@ func (e *Engine) Stop() {
 	<-e.done
 	if e.rdb != nil {
 		e.rdb.Close()
+	}
+	if e.pdb != nil {
+		e.pdb.Close()
 	}
 }
 

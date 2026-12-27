@@ -3,6 +3,7 @@
 //   const client = connect({ url: "ws://host/sync", token, onStatus })
 //   const unsubscribe = client.subscribe("inbox", { workspace }, ({ data, error, ready }) => ...)
 //   await client.call("messages.send", { conversation, text })  // effects are already in data
+//   const room = client.presence("conversation", { conversation }, { typing: false }, (members, err) => ...)
 //
 // One store per query. The server sends row-level changes; the nested result
 // is rebuilt locally: Many children as arrays sorted by (order field, id),
@@ -23,11 +24,13 @@ export class Client {
     this.WS = WS || globalThis.WebSocket;
     this.subs = new Map(); // client sub id -> sub
     this.calls = new Map(); // call id -> pending call (kept until acknowledged)
+    this.rooms = new Map(); // client join id -> presence room
     this.seq = null; // log position of the last applied frame
     this.user = null;
     this.build = null;
     this.status = "connecting";
     this.nextSub = 1;
+    this.nextRoom = 1;
     this.attempt = 0;
     this.closed = false;
     this.ws = null;
@@ -73,10 +76,14 @@ export class Client {
         this.setStatus("open", { user: m.user, build: m.build, buildChanged });
         for (const [id, s] of this.subs) this.sendSub(id, s);
         for (const [id, c] of this.calls) this.send({ t: "call", id, m: c.name, args: c.args });
+        for (const [id, r] of this.rooms) this.sendJoin(id, r);
         break;
       }
       case "sync":
         this.applyFrame(m);
+        break;
+      case "presence":
+        this.applyPresence(m);
         break;
       case "err":
         if (m.code === "auth") {
@@ -165,6 +172,67 @@ export class Client {
       this.calls.set(id, { name, args: args || {}, resolve, reject });
       this.send({ t: "call", id, m: name, args: args || {} });
     });
+  }
+
+  // presence joins a room and shows who else is in it. onChange(members, err)
+  // runs after every message from the server; members is a Map: member id ->
+  // {user, info, state, self}. The server does not echo the own state, so set()
+  // updates the own entry directly (without calling onChange). After a reconnect
+  // the room is joined again with the last state. An error ends the room.
+  presence(name, args, initialState, onChange) {
+    const id = "p" + this.nextRoom++;
+    const live = () => this.rooms.get(id) === room;
+    const room = {
+      name, args: args || {}, state: initialState ?? null, members: new Map(), self: null,
+      notify: (err) => onChange && onChange(room.members, err),
+      set: (state) => {
+        if (!live()) return;
+        room.state = state ?? null;
+        const me = room.members.get(room.self);
+        if (me) me.state = room.state;
+        this.send({ t: "pset", id, state: room.state });
+      },
+      leave: () => {
+        if (!live()) return;
+        this.rooms.delete(id);
+        this.send({ t: "pleave", id });
+      },
+    };
+    this.rooms.set(id, room);
+    this.sendJoin(id, room);
+    return room;
+  }
+
+  sendJoin(id, r) {
+    this.send({ t: "pjoin", id, p: r.name, args: r.args, state: r.state });
+  }
+
+  applyPresence(m) {
+    const r = this.rooms.get(m.id);
+    if (!r) return;
+    if (m.err) {
+      this.rooms.delete(m.id);
+      r.members = new Map();
+      r.self = null;
+    }
+    if (m.full) {
+      r.self = m.self;
+      r.members = new Map();
+      for (const [id, user, info, state] of m.full) {
+        const self = id === m.self;
+        // the own state may have been set again since the join was sent
+        r.members.set(id, { user, info, state: self ? r.state : state, self });
+      }
+    }
+    for (const c of m.ch || []) {
+      if (c[0] === "j") r.members.set(c[1], { user: c[2], info: c[3], state: c[4], self: false });
+      else if (c[0] === "s") {
+        const member = r.members.get(c[1]);
+        if (member) member.state = c[2];
+      }
+      else if (c[0] === "l") r.members.delete(c[1]);
+    }
+    r.notify(m.err);
   }
 
   close() {

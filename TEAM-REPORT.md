@@ -2,6 +2,10 @@
 
 Tests, results and conclusions from the prototype phase (30 November to 1 December 2026).
 
+Updated on 27 December 2026 with the build fixes (section 5.10), a check of the new builds
+(section 5.11), presence and a connection heartbeat (section 3), and a pointer to
+`BACKLOG.md`. The benchmark sections otherwise describe the code as it was on 1 December.
+
 ## 1. Summary
 
 We set out to see whether one small Go executable could give us Meteor-style realtime
@@ -107,6 +111,19 @@ How the pieces work:
 - **Two modes** exist for maintaining a subscription: *incremental* (apply each change to
   the stored state; the default) and *re-run* (run the whole query again and diff; the
   reference implementation, used to check the incremental one).
+
+Added on 27 December:
+
+- **Presence.** Who is in a room, plus a small state each member sets for itself, such as
+  "typing". A presence function registered on the server checks access and names the
+  room, in the same style as a query. Presence lives in memory only: it is never written
+  to SQLite and is not part of the change log. Changes are batched per room every 50 ms,
+  so a burst of updates from one member is sent once, with the latest value. A member is
+  removed when its connection ends or when a change to the user's roles makes the
+  presence function refuse it. Presence work does not run on the sync loop.
+- **Heartbeat.** The server pings every connection every 20 seconds and drops one that
+  has been silent for 45. Before this, a connection that died without closing stayed
+  registered until a write to it failed.
 
 ## 4. How we tested
 
@@ -498,6 +515,7 @@ commit may run a method twice, and a slow method holds the single writer for eve
 - Query conditions are only `=` and `!=` joined by AND. No counts, pagination, search or
   OR.
 - The login token is checked once, when the socket opens.
+- Presence has tests but no benchmark, and one lock covers all rooms.
 - Group commit, prepared statements and the C driver are built and tested but not yet the
   defaults.
 - Single node. No failover.
@@ -520,7 +538,9 @@ jobs, HTTP rate limiting, logs and backups.
 4. **Mutations, actions and background jobs.** Mutations are short transactions; actions
    run outside the writer and may call external services; add a time budget on mutations.
 5. **Query features.** Pagination, counts, more operators.
-6. **Presence and ephemeral messages** (typing indicators, cursors).
+6. **Ephemeral messages.** Presence (who is here, typing) was added on 27 December.
+   One-off broadcasts that are not state, such as a stream of cursor positions, are not
+   built.
 
 Not planned: scaling across several servers, and a package ecosystem of our own.
 
@@ -530,7 +550,7 @@ Not planned: scaling across several servers, and a package ecosystem of our own.
 |---|---|
 | `PLAN.md` | Design, wire protocol, schema, benchmark definitions |
 | `server/` | The engine (`server/sync`) and the demo app |
-| `client/pbsync.js` | Dependency-free client (271 lines) and its tests |
+| `client/pbsync.js` | Dependency-free client and its tests |
 | `bench/` | Load harness, adapters for PocketBase and Meteor, run scripts |
 | `baselines/` | The Meteor app and seed script |
 | `writepath/` | Write-path investigation: timers, standalone engine tests, results |

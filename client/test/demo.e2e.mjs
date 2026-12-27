@@ -1,6 +1,6 @@
 // Browser check of the demo UI: node client/test/demo.e2e.mjs
 // Two agents in two browser contexts; a message sent by one appears for the
-// other; close/reopen propagates; saves results/demo.png.
+// other, as does typing; close/reopen propagates; saves results/demo.png.
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -44,7 +44,10 @@ try {
   });
   const text = "Hello from agent 1 at " + new Date().toISOString();
   await a.fill("#text", text);
+  // B sees that agent 1 is typing, and that it stops when the message is sent
+  await b.waitForSelector('#viewers:has-text("Agent 1 (typing…)")', { timeout: 1900 });
   await a.click("#send");
+  await b.waitForFunction(() => document.getElementById("viewers").textContent === "Also here: Agent 1", null, { timeout: 1900 });
   await b.waitForSelector(`#messages .msg:has-text("${text}")`, { timeout: 5000 });
   await b.waitForSelector(`#inbox .item[data-id="c00000000000001"] .last:has-text("${text}")`, { timeout: 5000 });
   await a.waitForSelector(`#messages .msg.mine:has-text("${text}")`);

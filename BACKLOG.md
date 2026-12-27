@@ -108,6 +108,33 @@ recovery for user-written queries, the developer API and typed client, and auth 
 - **Why deferred:** we chose the C driver.
 - **Revisit if:** the build without a C toolchain needs to be faster.
 
+### 9. Presence follow-ups
+
+Presence was added on 27 December with tests but no benchmark. Known gaps:
+
+- **One lock covers all rooms**, and each flush holds it while encoding. Fine at small
+  scale; unmeasured with many busy rooms.
+- **Presence functions run one at a time** on one read connection. A reconnect storm in
+  which thousands of clients re-join at once has not been measured.
+- **The send queue limit counts frames, not bytes.** A client that keeps joining a large
+  room without reading can make the server hold many large snapshots. Subscription
+  resets have the same weakness.
+- **Several joins of one connection in the same room** each get their own frame per
+  flush.
+- **State only, no broadcasts.** A stream of events that is not state, such as cursor
+  positions, would need a separate message type.
+- **Access is re-checked only when the user's roles change**, not when other data the
+  presence function read changes. Queries behave the same way.
+- **The client keeps showing the old member list while disconnected**, until the snapshot
+  that follows the re-join replaces it.
+
+### 10. Client-supplied ids and arguments have no length cap
+
+Subscription, call and presence ids and their arguments are bounded only by the 1 MiB
+message limit, and the server keeps them for the life of the subscription or join. A
+logged-in client could use that to hold memory. Cap ids at a few dozen bytes and
+arguments at a few kilobytes.
+
 ## Features to build with the client bindings
 
 ### Pending rows by client-chosen id
