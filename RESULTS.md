@@ -183,6 +183,35 @@ Relative to the pure-Go baseline measured alongside each: C SQLite +28% (default
 +40% (group commit, prepared); patched Turso in WAL mode +10–20%. The Turso and C SQLite
 runs were made in separate sessions, so compare the ratios, not the absolute figures.
 
+## Check of the new builds (27 December)
+
+The binaries behind the sections above (plain `go build`) against the ones
+`server/build.sh` makes from today's code: static, C build with defensive mode and one
+SQLite engine, with presence and the heartbeat. Alternating rounds, 51 runs, none failed,
+no delivery missing.
+
+**Different host.** The VM was replaced since 1 December; the same old binaries are
+37–48% faster on today's host (Xeon 2.30 GHz) and vary more between runs. Only old against
+new within this section is comparable.
+
+| 500 users, one workspace each | Old build | New build |
+|---|---|---|
+| C driver, burst, default (3 rounds) | 1,842 [1,731..2,037] | 2,036 [1,922..2,059] |
+| C driver, burst, group commit + prepared (3 rounds) | 4,163 [3,685..4,352] | 4,332 [4,123..4,545] |
+| C driver, delivery p50 at 800 writes/s | 0.75 ms | 0.71 ms |
+| Pure Go, burst, group commit + prepared (8 rounds) | 2,817 [2,424..3,320] | 2,749 [2,559..3,273] |
+
+| 10,000 connections, 200 writes/s (2 rounds) | Old pure Go | New pure Go | New C |
+|---|---|---|---|
+| Delivery p50 | 1.42 ms | 1.40 ms | 1.23 ms |
+| Memory with 10,000 connected | 521 MB | 521 MB | 519 MB |
+| Connecting and loading the clients | 4.5–4.9 s | 4.9–5.2 s | 4.0–4.1 s |
+
+No regression on either build; the differences are within the spread between runs. No
+client joined a presence room in these runs, so presence under load is not measured.
+Details in `TEAM-REPORT.md` section 5.11. Raw results: `results-build/`; script:
+`bench/build_run_matrix.sh` (its header says how each binary was built).
+
 ## Known limits
 
 - Same-millisecond writes to one conversation tie on `created`; the random id breaks the

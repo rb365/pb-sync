@@ -129,7 +129,8 @@ Added on 27 December:
 
 ### Machine
 
-4 vCPU KVM virtual machine (Xeon 2.1 GHz), 15 GB RAM. The load generator runs on the same
+4 vCPU KVM virtual machine (Xeon 2.1 GHz), 15 GB RAM (section 5.11 ran on a different,
+faster host). The load generator runs on the same
 machine, so absolute numbers are lower than a dedicated server would give. An open-file
 limit of 20,000 capped tests at 10,000 clients.
 
@@ -464,6 +465,82 @@ alternating. The full test suite passes on both.
     pure-Go driver; the C driver cannot switch it on at run time, so the earlier C build
     ran without it. A start-up check warns if a build lacks it, and a test fails.
 
+### 5.11 Check of the new builds (27 December)
+
+The figures in the sections above were measured with binaries made by a plain `go build`.
+Since then both builds became static, the C build gained defensive mode and lost its
+second SQLite engine, and presence and the heartbeat were added. This section checks
+that none of that cost speed.
+
+**Method.** The binaries built on 1 December against the ones `server/build.sh` makes
+from today's code, in alternating rounds, in the scenario of section 5.10 (500 users, one
+workspace each). No run failed and no delivery was missing.
+
+**These figures cannot be compared with the other sections.** The virtual machine was
+replaced between the two dates. Today's host reports a 2.30 GHz Xeon, and the same old
+binaries run 37–48% faster on it than they did on 1 December (C driver: 1,842 against
+1,345 writes/s by default, 4,163 against 2,808 with group commit). It is also noisier:
+one unchanged binary ranged from 2,424 to 3,320 writes/s over eight runs. Only old
+against new within this section means anything.
+
+C driver, median [min..max] of 3 rounds:
+
+| Measurement | Old build | New build |
+|---|---|---|
+| Burst, default flags, writes/s | 1,842 [1,731..2,037] | 2,036 [1,922..2,059] |
+| Burst, group commit and prepared statements, writes/s | 4,163 [3,685..4,352] | 4,332 [4,123..4,545] |
+| Server CPU for that burst | 7.15 s | 6.92 s |
+| Delivery p50 at 800 writes/s | 0.75 ms | 0.71 ms |
+| Delivery p99 at 800 writes/s | 8.79 ms | 8.84 ms |
+| 500 clients load at once | 0.58 s | 0.52 s |
+| Memory with 500 connected | 120 MB | 120 MB |
+
+Pure-Go driver, burst with group commit and prepared statements, writes/s:
+
+| Binary | Rounds 1–8 | Rounds 4–8 only |
+|---|---|---|
+| Old build | 2,817 [2,424..3,320] | 2,681 [2,424..2,914] |
+| Today's code, built the old way (`go build`) | not run in rounds 1–3 | 2,540 [2,343..2,725] |
+| New build | 2,749 [2,559..3,273] | 2,715 [2,559..2,764] |
+
+- **C build: not slower.** With group commit the new build was ahead in all three rounds
+  (by 4% to 12%), and by default it was equal or ahead in all three. The differences are
+  about the size of the spread between runs, so read this as "no regression", not as a
+  gain.
+- **Pure-Go build: no measurable difference.** The first three rounds suggested the new
+  build was 7% slower. Over eight rounds the medians differ by 2%, and the new build was
+  ahead in four rounds and behind in four (from 10% behind to 13% ahead).
+- **Today's code built the old way** had a median 5–6% below the other two over five
+  rounds. That is inside the spread on this host, so it is not counted as a finding.
+- **The driver decision stands.** In the same three rounds, with group commit, the C build
+  was 30% ahead of the pure-Go build on the old binaries and 45% ahead on the new ones
+  (40% on 1 December).
+- **Presence was not exercised.** No client joined a room in these runs, so they show
+  that presence and the heartbeat cost nothing measurable when presence is unused.
+  Presence under load is not measured.
+- **The headline figures stay as they are** (1,345 and 2,808 writes/s for the C driver),
+  because every other section was measured on the earlier machine. On today's host the
+  new C build reaches about 2,000 and 4,300.
+
+With 10,000 connections (10,000 users in 2,000 workspaces, 200 writes/s for 15 s; median
+of 2 rounds):
+
+| Measurement | Old pure-Go build | New pure-Go build | New C build |
+|---|---|---|---|
+| Delivery p50 | 1.42 ms | 1.40 ms | 1.23 ms |
+| Delivery p99 | 7.68 ms | 8.07 ms | 7.53 ms |
+| Memory with 10,000 connected | 521 MB | 521 MB | 519 MB |
+| Server CPU for the 15 s of writes | 6.04 s | 6.08 s | 5.43 s |
+| Connecting and loading the 10,000 clients | 4.5–4.9 s | 4.9–5.2 s | 4.0–4.1 s |
+
+- **The heartbeat and presence add no memory and no latency at 10,000 connections.**
+- **Connecting took 5–9% longer on the new pure-Go build** in both rounds. Two rounds are
+  too few to say whether that is the heartbeat's set-up per connection or noise.
+- **First measurement of the C build at 10,000 connections:** about 12% lower median
+  latency and 10% less server CPU than pure Go, with the same memory.
+
+Raw results: `results-build/`; script: `bench/build_run_matrix.sh`.
+
 ## 6. Conclusions
 
 1. **The design works and is fast.** Server-defined queries, incremental maintenance and
@@ -559,6 +636,7 @@ Not planned: scaling across several servers, and a package ecosystem of our own.
 | `results-final/` | Prototype on the final build: shared, one-workspace-per-user, 10,000 users |
 | `results-sweep/`, `results-iso/`, `results-iso-sweep/`, `results-big/` | Earlier passes and rate sweeps |
 | `results-driver/` | Pure-Go against C driver |
+| `results-build/` | Old builds against new builds (27 December, different machine) |
 | `RESULTS.md` | Shorter results summary |
 | `BACKLOG.md` | Ideas deferred for later review, and suspected bugs found in the port branches |
 
