@@ -32,7 +32,7 @@ echo "open-file limit: $(ulimit -n)"
 
 build() {
   echo "== build pbsync server (into bench/bin; PocketBase enables dev mode for binaries under /tmp)"
-  (cd "$ROOT/server" && go build -o "$HERE/bin/pbsync-server" .)
+  (cd "$ROOT/server" && ./build.sh go "$HERE/bin/pbsync-server")
   echo "== build load generator"
   (cd "$HERE" && go build -o "$HERE/bin/pbsyncbench" .)
   if [ ! -f "$BUNDLE/main.js" ] || [ -n "${REBUILD_METEOR:-}" ]; then

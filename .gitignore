@@ -19,3 +19,5 @@ pb_data/
 *.trace
 # server logs can contain PocketBase install links with tokens
 /turso-eval/results/runs/*.server.log
+# local tool folders
+/.claude/

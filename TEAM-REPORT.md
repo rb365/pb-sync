@@ -435,6 +435,17 @@ alternating. The full test suite passes on both.
   platform with no C toolchain. It dropped automatic loading of the C driver in v0.23 and
   supports swapping it back through its `DBConnect` hook, which is what we use.
 - Cost for us: release builds need a C toolchain per target platform.
+- **Independent confirmation.** The team compared five SQLite drivers on the Instant port
+  (branch `cursor/cgo-sqlite-driver-5360`, 24 December) on a similar 4-CPU machine: the C
+  driver gave +20% burst throughput and 17% lower median latency there.
+- **Build fixes made after that review** (27 December; `server/build.sh`):
+  - Both variants are now built as statically linked executables. The binaries measured
+    above were linked against the system C library.
+  - The C build leaves out PocketBase's pure-Go SQLite engine, so the process holds one
+    copy of SQLite. A plain `go build -tags mattn` is refused.
+  - The C build compiles SQLite with defensive mode on. PocketBase turns that on for the
+    pure-Go driver; the C driver cannot switch it on at run time, so the earlier C build
+    ran without it. A start-up check warns if a build lacks it, and a test fails.
 
 ## 6. Conclusions
 
@@ -529,15 +540,16 @@ Not planned: scaling across several servers, and a package ecosystem of our own.
 | `results-sweep/`, `results-iso/`, `results-iso-sweep/`, `results-big/` | Earlier passes and rate sweeps |
 | `results-driver/` | Pure-Go against C driver |
 | `RESULTS.md` | Shorter results summary |
+| `BACKLOG.md` | Ideas deferred for later review, and suspected bugs found in the port branches |
 
 Reproducing:
 
 ```bash
-cd server && go build -o ../bench/bin/pbsync-server . && go test ./...
+cd server && ./build.sh go ../bench/bin/pbsync-server && ./build.sh test
 ```
 
 ```bash
-cd server && go build -tags mattn -o ../bench/bin/pbsync-server-mattn . && go test -tags mattn ./...
+cd server && ./build.sh c ../bench/bin/pbsync-server-mattn && ./build.sh test-c
 ```
 
 ```bash

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SQLite driver comparison: the same server built on modernc.org/sqlite (pure Go, the
-# default) and on github.com/mattn/go-sqlite3 (C, -tags mattn). One workspace per user,
+# default) and on github.com/mattn/go-sqlite3 (C; server/build.sh c). One workspace per user,
 # 500 users. Results: results-driver/
 # (The file name contains "run_matrix.sh" on purpose: other work on this machine waits
 # while a process matching that name exists.)

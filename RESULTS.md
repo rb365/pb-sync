@@ -165,7 +165,7 @@ Whole prototype server on the fork, 500 users, 32 writers:
 ## SQLite driver: pure Go against C
 
 The same server built on `modernc.org/sqlite` (pure Go, PocketBase's default) and on
-`github.com/mattn/go-sqlite3` (the C library; `go build -tags mattn`, needs cgo). 500
+`github.com/mattn/go-sqlite3` (the C library; `./build.sh c`, needs cgo). 500
 users, one workspace each, 3 runs, interleaved. The full Go test suite passes on both.
 
 | | modernc (pure Go) | mattn (C) |
@@ -193,8 +193,8 @@ runs were made in separate sessions, so compare the ratios, not the absolute fig
 
 ## Reproducing
 
-    cd server && go build -o ../bench/bin/pbsync-server . && go test ./...
-    cd server && go build -tags mattn -o ../bench/bin/pbsync-server-mattn . && go test -tags mattn ./...
+    cd server && ./build.sh go ../bench/bin/pbsync-server && ./build.sh test
+    cd server && ./build.sh c ../bench/bin/pbsync-server-mattn && ./build.sh test-c
     cd bench && go build -o bin/pbsyncbench . && ./final_run_matrix.sh
     ./bin/pbsyncbench summarize ../results-final/shared
 

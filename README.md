@@ -18,6 +18,7 @@ engine. It is a new design:
 | [`TEAM-REPORT.md`](TEAM-REPORT.md) | Design, architecture, every test with its results, conclusions, open work |
 | [`RESULTS.md`](RESULTS.md) | Shorter results summary |
 | [`PLAN.md`](PLAN.md) | Design, wire protocol, schema, benchmark definitions |
+| [`BACKLOG.md`](BACKLOG.md) | Ideas deferred for later review, and suspected bugs found in the port branches |
 
 ## Headline numbers
 
@@ -34,7 +35,7 @@ One 4-vCPU virtual machine, load generator on the same machine.
 Needs Go 1.27 (an older Go downloads it automatically when `GOTOOLCHAIN=auto`, the default).
 
 ```bash
-cd server && go build -o pbsync-server .
+cd server && ./build.sh go
 ```
 
 ```bash
@@ -49,11 +50,15 @@ Open http://127.0.0.1:8090/ in two browser windows and log in as
 `agent0001@bench.test` and `agent0002@bench.test`, password `benchpass123`. The
 credentials are seed data for local use only.
 
-Faster configuration (needs cgo and a C compiler):
+Faster configuration, on the C SQLite driver (needs gcc and a static C library, which
+`libc6-dev` provides on Debian and Ubuntu):
 
 ```bash
-cd server && go build -tags mattn -o pbsync-server . && ./pbsync-server serve --dir ./pb_data --http 127.0.0.1:8090 --group-commit 32 --prepare
+cd server && ./build.sh c && ./pbsync-server serve --dir ./pb_data --http 127.0.0.1:8090 --group-commit 32 --prepare
 ```
+
+Both builds produce one statically linked executable. `build.sh` explains what the C
+build sets and why; a plain `go build -tags mattn` is refused on purpose.
 
 With `--group-commit`, a method can run twice, so methods must have no side effects
 outside their transaction.
@@ -61,7 +66,11 @@ outside their transaction.
 ## Tests
 
 ```bash
-cd server && go test ./...
+cd server && ./build.sh test
+```
+
+```bash
+cd server && ./build.sh test-c
 ```
 
 ```bash
@@ -81,7 +90,7 @@ cd bench && ./bin/pbsyncbench summarize ../results-final/shared
 ```
 
 The run scripts expect the server at `bench/bin/pbsync-server`
-(`cd server && go build -o ../bench/bin/pbsync-server .`).
+(`cd server && ./build.sh go ../bench/bin/pbsync-server`).
 
 ## Layout
 
