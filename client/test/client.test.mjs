@@ -150,3 +150,53 @@ test("bad token reports an auth error", async () => {
   assert.equal(statuses.at(-1)[1].code, "auth");
   client.close();
 });
+
+test("setToken renews the login on the open socket and for reconnects", async () => {
+  const t1 = await srv.login(1);
+  await new Promise((r) => setTimeout(r, 1100)); // tokens of the same second are equal
+  const t2 = await srv.login(1);
+  assert.notEqual(t1, t2);
+  const log = { sent: [], received: [], sockets: [] };
+  const statuses = [];
+  const auths = () => log.sent.filter((m) => m.t === "auth").map((m) => m.token);
+  const client = connect({ url: srv.ws, token: t1, WebSocket: recordingWS(log), onStatus: (s, info) => statuses.push([s, info]) });
+  const conv = live(client, "conversation", { conversation: "c00000000000001" });
+  await conv.until((v) => v.ready);
+  const received = log.received.length;
+  const opened = statuses.length;
+  client.setToken(t2);
+  assert.deepEqual(auths(), [t1, t2]);
+  await client.call("messages.send", { conversation: "c00000000000001", text: "renewed" });
+  assert.equal(conv.value.data[0].messages[0].text, "renewed");
+  assert.equal(log.received.length, received + 1); // the call's frame: no hello, no reset
+  assert.equal(statuses.length, opened);
+
+  log.sockets[0].close();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(client.status, "reconnecting");
+  client.setToken(t1); // while there is no socket: only stored
+  assert.equal(auths().length, 2);
+  await client.call("messages.send", { conversation: "c00000000000001", text: "after reconnect" });
+  assert.deepEqual(auths(), [t1, t2, t1]);
+
+  // another user's token ends the connection, and the client stops
+  client.setToken(await srv.login(2));
+  for (let i = 0; client.status !== "error" && i < 500; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(statuses.at(-1)[0], "error");
+  assert.equal(statuses.at(-1)[1].code, "auth");
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(log.sockets.length, 2); // no reconnect
+});
+
+test("setToken before the server has answered is not lost", async () => {
+  const t1 = await srv.login(1);
+  await new Promise((r) => setTimeout(r, 1100));
+  const t2 = await srv.login(1);
+  const log = { sent: [], received: [], sockets: [] };
+  const client = connect({ url: srv.ws, token: t1, WebSocket: recordingWS(log) });
+  await new Promise((r) => log.sockets[0].addEventListener("open", r)); // t1 has been sent
+  client.setToken(t2);
+  await live(client, "inbox", { workspace: WS }).until((v) => v.ready);
+  assert.deepEqual(log.sent.filter((m) => m.t === "auth").map((m) => m.token), [t1, t2]);
+  client.close();
+});

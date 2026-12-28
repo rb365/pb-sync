@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"slices"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase"
@@ -86,6 +87,13 @@ func main() {
 		default:
 			return fmt.Errorf("unknown --index %q (on|off)", indexFlag)
 		}
+		opts.Origins = serveOrigins(app.RootCmd)
+		if opts.Verify {
+			// The engine's default panics, which is now recovered: the loop
+			// resets and goes on. --verify exists to catch engine bugs in tests
+			// and benchmarks, so here a difference stops the server.
+			opts.OnVerifyFail = func(err error) { log.Fatalf("pbsync: verify failed: %v", err) }
+		}
 		eng, err := setup(se.App, se.Router, syncFlag, opts)
 		if err != nil {
 			return err
@@ -105,6 +113,21 @@ func main() {
 	if err := app.Start(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// serveOrigins reads PocketBase's own serve --origins (its CORS list), so that
+// /sync accepts the same browser origins as the API: nil (any) for its default "*".
+// The engine compares exactly, so patterns such as https://*.example.com match nothing.
+func serveOrigins(root *cobra.Command) []string {
+	cmd, _, err := root.Find([]string{"serve"})
+	if err != nil {
+		return nil
+	}
+	origins, err := cmd.PersistentFlags().GetStringSlice("origins")
+	if err != nil || slices.Contains(origins, "*") {
+		return nil
+	}
+	return origins
 }
 
 // setup starts the engine (sync "on") or removes the triggers ("off") and
@@ -154,8 +177,8 @@ func registerDemo(eng *pbsync.Engine) {
 	// conversationAccess is the read rule of a conversation: agents of its
 	// workspace (agent = true) and its customers.
 	conversationAccess := func(c *pbsync.QueryCtx, conv string) (agent bool, err error) {
-		var ws string
-		if err := c.QueryRow("SELECT workspace FROM conversations WHERE id = ?", conv).Scan(&ws); err != nil {
+		ws, ok := c.FieldStr("conversations", conv, "workspace") // tracked: a move is a change of access
+		if !ok {
 			return false, notFound("conversation")
 		}
 		switch {

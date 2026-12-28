@@ -2,26 +2,30 @@ package sync
 
 import (
 	"encoding/json"
-	"net/http"
 	gosync "sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/pocketbase/pocketbase/core"
 )
 
-// conn is one WebSocket connection. subs and closed are owned by the loop,
+// conn is one WebSocket connection. login, subs and closed are owned by the loop,
 // joins by presence.mu. The loop and presence put frames into send; only the
 // loop closes it.
 type conn struct {
 	id     uint64
-	user   string
+	user   string // the user and auth collection never change; login can
+	coll   string
+	login  *login
 	ws     *websocket.Conn
 	send   *sendQueue
 	subs   map[string]*connSub
 	closed bool
 	joins  map[string]*member // presence joins by client id; nil until the first
 	ping   *time.Timer        // heartbeat; nil with Options.Ping < 0
+
+	expelled atomic.Bool // the login has ended: the reader ignores what still arrives
 }
 
 // sendQueue holds a connection's outgoing frames: filled by the loop and by
@@ -94,7 +98,6 @@ var upgrader = websocket.Upgrader{
 	WriteBufferSize:   16384,
 	WriteBufferPool:   &gosync.Pool{}, // a write buffer only while a frame is being written
 	EnableCompression: false,          // no permessage-deflate
-	CheckOrigin:       func(*http.Request) bool { return true },
 }
 
 type inMsg struct {
@@ -116,10 +119,18 @@ func protoErr(code, msg string) []byte {
 
 // HandleWS serves the sync protocol on a WebSocket.
 func (e *Engine) HandleWS(re *core.RequestEvent) error {
-	ws, err := upgrader.Upgrade(re.Response, re.Request, nil)
+	ws, err := e.upgrader.Upgrade(re.Response, re.Request, nil)
 	if err != nil {
 		return nil // the upgrader has answered
 	}
+	if !e.guard("a connection's start", func() { e.accept(ws) }) {
+		ws.Close()
+	}
+	return nil
+}
+
+// accept authenticates a new connection and starts it.
+func (e *Engine) accept(ws *websocket.Conn) {
 	// The HTTP server's read/write deadlines stay on a hijacked connection.
 	_ = ws.NetConn().SetDeadline(time.Time{})
 	ws.SetReadLimit(1 << 20)
@@ -134,30 +145,29 @@ func (e *Engine) HandleWS(re *core.RequestEvent) error {
 	if err != nil || m.T != "auth" {
 		_ = ws.WriteMessage(websocket.TextMessage, protoErr("proto", "expected auth"))
 		ws.Close()
-		return nil
+		return
 	}
-	rec, err := e.app.FindAuthRecordByToken(m.Token, core.TokenTypeAuth)
+	l, err := e.login(m.Token)
 	if err != nil {
-		_ = ws.WriteMessage(websocket.TextMessage, protoErr("auth", "invalid or expired token"))
+		_ = ws.WriteMessage(websocket.TextMessage, protoErr("auth", err.Error()))
 		ws.Close()
-		return nil
+		return
 	}
 	_ = ws.SetReadDeadline(time.Time{})
-	c := &conn{id: e.connSeq.Add(1), user: rec.Id, ws: ws,
+	c := &conn{id: e.connSeq.Add(1), user: l.user, coll: l.coll, login: l, ws: ws,
 		send: newSendQueue(), subs: map[string]*connSub{}}
 	hello := `{"t":"hello","user":` + jq(c.user) + `,"build":` + jq(e.opts.Build) + `}`
 	if err := ws.WriteMessage(websocket.TextMessage, []byte(hello)); err != nil {
 		ws.Close()
-		return nil
+		return
 	}
-	go c.writer()
+	go e.write(c)
 	e.push(request{kind: reqConn, c: c})
 	e.startHeartbeat(c)
 	// The connection is hijacked, so the handler can return: reading on a
 	// new goroutine frees this one's stack (the HTTP server and PocketBase's
 	// middleware chain, tens of KB per connection) for the connection's life.
 	go e.read(c)
-	return nil
 }
 
 // startHeartbeat pings the connection every Options.Ping. A connection that
@@ -172,10 +182,15 @@ func (e *Engine) startHeartbeat(c *conn) {
 	c.ws.SetPingHandler(func(s string) error { e.alive(c); return pong(s) })
 	// Created stopped, so that c.ping is set before the function can run.
 	c.ping = time.AfterFunc(time.Hour, func() {
-		// WriteControl may run concurrently with the writer. An error means
-		// the connection is closed or stuck: the reader or the writer ends it.
-		if c.ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(10*time.Second)) == nil {
-			c.ping.Reset(e.opts.Ping)
+		ok := e.guard("a heartbeat", func() {
+			// WriteControl may run concurrently with the writer. An error means
+			// the connection is closed or stuck: the reader or the writer ends it.
+			if c.ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(10*time.Second)) == nil {
+				c.ping.Reset(e.opts.Ping)
+			}
+		})
+		if !ok {
+			c.closeNow()
 		}
 	})
 	c.ping.Reset(e.opts.Ping)
@@ -188,29 +203,40 @@ func (e *Engine) alive(c *conn) {
 	}
 }
 
-// read handles a connection's messages until it closes.
+// read handles a connection's messages until it closes, then cleans up after it.
 func (e *Engine) read(c *conn) {
-	defer func() {
-		if c.ping != nil {
-			c.ping.Stop()
-		}
-		e.presence.drop(c)
-		e.push(request{kind: reqGone, c: c})
-	}()
-	ws := c.ws
+	e.guard("a connection's reader", func() { e.readAll(c) })
+	c.closeNow()
+	if c.ping != nil {
+		c.ping.Stop()
+	}
+	e.guard("presence", func() { e.presence.drop(c) })
+	e.push(request{kind: reqGone, c: c})
+}
+
+func (e *Engine) readAll(c *conn) {
+	exp := c.login.exp // the reader's copy: a call must not wait for the sweep to be refused
 	for {
 		e.alive(c)
-		_, data, err := ws.ReadMessage()
+		_, data, err := c.ws.ReadMessage()
 		if err != nil {
-			ws.Close()
 			return
+		}
+		if c.expelled.Load() {
+			continue // until the writer has sent the error and closed the socket
 		}
 		var m inMsg
 		if err := json.Unmarshal(data, &m); err != nil {
 			e.push(request{kind: reqRaw, c: c, msg: protoErr("proto", "bad json")})
 			continue
 		}
+		if m.T != "auth" && !exp.IsZero() && !time.Now().Before(exp) {
+			e.refuse(c, msgExpired)
+			continue
+		}
 		switch m.T {
+		case "auth":
+			exp = e.reauth(c, m.Token)
 		case "sub":
 			e.push(request{kind: reqSub, c: c, id: m.ID, query: m.Q, args: m.Args, since: m.Since})
 		case "unsub":
@@ -232,8 +258,14 @@ func (e *Engine) read(c *conn) {
 	}
 }
 
-// writer sends queued frames until the loop closes the queue.
-func (c *conn) writer() {
+// write sends queued frames until the loop closes the queue. If it ends
+// earlier, closing the socket ends the reader, and that the connection.
+func (e *Engine) write(c *conn) {
+	e.guard("a connection's writer", c.writeAll)
+	c.closeNow()
+}
+
+func (c *conn) writeAll() {
 	failed := false
 	for {
 		msgs, ok := c.send.take()
@@ -251,5 +283,4 @@ func (c *conn) writer() {
 			}
 		}
 	}
-	c.ws.Close()
 }

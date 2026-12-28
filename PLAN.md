@@ -52,6 +52,9 @@ because the benchmark harness is written against it.
   sends its last seq; it gets the missed frames, or a `reset` with fresh data swapped in one step.
 - **Revocation:** a change to `roles` re-resolves the affected user's subscriptions; data the
   user may no longer see is removed from the client (or the query ends with `forbidden`).
+- **Tracked lookups:** a query function that decides from a field of some row reads it with
+  `ctx.Field(table, id, field)` (or `FieldStr`); when that value changes, the subscriptions that
+  read it are re-resolved in the same way. See "Tracked lookups".
 
 ### Query tree
 
@@ -82,6 +85,25 @@ sync.From("conversations").Where("workspace", ws).Where("status", "open").
 
 The engine adds fields the client needs to rebuild the tree (a One link's `via` field on
 the parent, the order field on a windowed level).
+
+### Tracked lookups
+
+`QueryCtx.Field(table, id, field) (value, found)` reads one field in the function's snapshot and
+records (table, id, field, value or missing) as a dependency of the client subscription.
+
+- When a batch leaves the field with another value than the one read (a deleted row, or a missing
+  one that appears, counts), the function runs again and the client gets what it would get after a
+  roles change: an error such as `forbidden` or `not_found`, a `reset` to the new tree, or nothing
+  if the tree is the same. A subscription that has ended with an error stays ended.
+- Other writes to the row run nothing. The loop compares the old and new value of the fields that
+  any function has ever looked up on the entry's table, whatever the number of subscriptions.
+- The table must be synced and the field not hidden. Anything else is a programming error: it
+  panics, so the subscription ends with `internal` and the log says why.
+- `QueryRow` is not tracked.
+- Resume: if a value the query reads has changed after the client's `since`, it gets a `reset`,
+  because its data may come from another tree.
+- Presence functions have the same context. The loop passes changed values to presence, which
+  runs the functions again of the joins that have read another value.
 
 ### Two maintenance modes (both must exist, selected by flag `--mode`)
 
@@ -128,7 +150,7 @@ connection. Errors (no commit) are answered directly.
 Client to server:
 
 ```
-{"t":"auth","token":"<PocketBase auth token>"}
+{"t":"auth","token":"<PocketBase auth token>"}      first message; again to renew the login
 {"t":"sub","id":"<client sub id>","q":"inbox","args":{...},"since":<seq, optional>}
 {"t":"unsub","id":"<client sub id>"}
 {"t":"call","id":"<uuid>","m":"messages.send","args":{...}}
@@ -184,7 +206,8 @@ gets a fresh snapshot.
   `too_large` (state over 2048 bytes, on `pjoin` or `pset`), `too_many` (over 32 joins on the
   connection), `room_full` (1000 members), `duplicate` (join id in use; this ends the existing
   join as well). `pset` and `pleave` for a join that does not exist are ignored.
-- A change to a user's `roles` runs the presence function of each of the user's joins again:
+- A change to a user's `roles` runs the presence function of each of the user's joins again, and
+  a change of a value read with `Field` that of the joins that read it:
   an error ends the join with `forbidden`, a different key with `changed`.
 
 ### Heartbeat
@@ -192,6 +215,47 @@ gets a fresh snapshot.
 The server sends a WebSocket ping on every connection each `Options.Ping` (20 s; negative
 turns it off). A connection that has sent nothing, neither a frame nor a pong, for
 2 x Ping + 5 s is dropped. WebSocket clients answer pings by themselves as long as they read.
+
+### Login
+
+The first message must be `auth`. A socket does not outlive the login it was opened with:
+
+- The token must belong to an auth collection the engine tracks (so not `_superusers`).
+- When the token expires, the server sends `{"t":"err","code":"auth"}` and closes the socket.
+  Expired tokens are looked for every `Options.AuthSweep` (15 s); a message that arrives after
+  the expiry is refused at once.
+- When the user is deleted, or the user's `tokenKey` changes (PocketBase changes it with the
+  password or the email address, and to log a user out everywhere), the loop does the same with
+  all sockets of the user. `tokenKey` is not in the change log, but the triggers log every update
+  of the row, so the loop reads the key when a row of an auth collection changes.
+- A later `auth` message with a valid token of the same user replaces the login; there is no
+  answer and nothing else changes. Any other token is an `auth` error and closes the socket.
+- After an `auth` error the client does not reconnect. `client.setToken(token)` sends a renewed
+  token on the open socket and keeps it for reconnects.
+- `Options.Origins` lists the other browser origins that may connect (exact match, so no
+  patterns); empty means any. A page served by the server itself and requests without an
+  `Origin` header are always allowed. The demo server takes the list from PocketBase's
+  `serve --origins`.
+
+### Panics
+
+A panic never ends the server process. It is logged with its stack and counted
+(`Stats.Panics`); clients only ever see code `internal`, message `internal error`.
+
+- In a query function, or in the validation of the tree it returned: that subscription ends
+  with `internal`, at subscribe and when it is run again.
+- In a presence function: `internal` at join. When a roles or lookup change runs it again, the join ends
+  with `forbidden`, like after any other error.
+- In a method: the transaction is rolled back and the call answered with `internal`. In a
+  PocketBase after-commit hook: the call has committed, so it is acknowledged as usual.
+- On a connection's own goroutines: that connection is closed.
+- In the sync loop: the loop resets to what it would be after a restart of the process. All
+  connections are closed, all subscriptions forgotten, and the position moves to the end of the
+  log. A `since` at or before the reset position is answered with a `reset`. A call that had
+  committed but was not acknowledged is resent by the client and answered from `_calls`.
+- `Options.Verify` reports a difference by panicking in the loop, so by default it is logged
+  and the loop resets. `Options.OnVerifyFail` can do something else: the demo server's
+  `--verify` stops the process, because that flag exists to catch engine bugs.
 
 ## Schema and seed
 

@@ -21,7 +21,7 @@ type timing struct {
 
 // txTimes are the moments of one write transaction.
 type txTimes struct {
-	began, ended, committed time.Time
+	began, ended, committed time.Time // committed stays zero after a rollback
 }
 
 // begin is called first thing inside the transaction. Its OnComplete
@@ -30,7 +30,12 @@ type txTimes struct {
 func (tt *txTimes) begin(tx core.App) {
 	tt.began = time.Now()
 	if info := tx.TxInfo(); info != nil {
-		info.OnComplete(func(error) error { tt.committed = time.Now(); return nil })
+		info.OnComplete(func(err error) error {
+			if err == nil {
+				tt.committed = time.Now()
+			}
+			return nil
+		})
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -30,7 +31,7 @@ type Options struct {
 	KeepChanges  int                                  // log rows kept behind the loop position when pruning; default 10000
 	PruneEvery   time.Duration                        // default 30s
 	Build        string                               // build id sent in hello; default: hash of the executable
-	OnVerifyFail func(error)                          // default: panic
+	OnVerifyFail func(error)                          // default: panic, which logs the difference and resets the loop (recover.go)
 	NoIndex      bool                                 // give every log entry to every subscription instead of routing it (for comparison)
 	GroupCommit  int                                  // >1: run up to this many waiting method calls in one transaction (writer.go); default off
 	Timing       bool                                 // record where the write path and the loop spend time (Engine.Timing)
@@ -44,6 +45,9 @@ type Options struct {
 	PresenceMaxState int           // bytes of JSON in one member's state; default 2048
 	PresenceMaxJoins int           // joins per connection; default 32
 	PresenceMaxRoom  int           // members per room; default 1000
+
+	AuthSweep time.Duration // look for connections whose token has expired this often; default 15s
+	Origins   []string      // other browser origins that may connect, e.g. "https://app.example.com" (exact match; the server's own always may); default: any
 }
 
 // Args are the arguments of a query or method call.
@@ -78,6 +82,10 @@ func errorCode(err error) (string, string) {
 type QueryCtx struct {
 	User string
 	sn   *snap
+	e    *Engine
+
+	lookups  []lookup // what Field has read
+	newField bool     // Field has read a field the loop did not watch yet
 }
 
 // HasRole reports whether the user has one of roles on scope.
@@ -85,7 +93,9 @@ func (c *QueryCtx) HasRole(scope string, roles ...string) bool {
 	return hasRole(c.sn.tx.QueryRow, c.User, scope, roles)
 }
 
-// QueryRow runs a read in that snapshot (e.g. to look up a row's workspace).
+// QueryRow runs a read in that snapshot. It is NOT tracked: the function is not
+// run again when the result changes. For a value that decides about access or
+// about the tree, use Field.
 func (c *QueryCtx) QueryRow(q string, args ...any) *sql.Row { return c.sn.tx.QueryRow(q, args...) }
 
 // MethodCtx is passed to methods. App is the transaction's app: every write
@@ -148,18 +158,29 @@ type Engine struct {
 	writer  *groupWriter // Options.GroupCommit
 	timing  *timing      // Options.Timing; nil records nothing
 
+	panics    atomic.Uint64 // recovered panics
+	testPanic atomic.Bool   // PanicNextBatch
+
+	upgrader websocket.Upgrader
+
+	tracked atomic.Pointer[map[string][]string] // table -> fields read with QueryCtx.Field (lookup.go)
+
 	// owned by the loop goroutine
 	subs      map[string]*sub
 	subList   []*sub // the same subscriptions in creation order (the NoIndex path iterates it)
 	ix        *index
 	idle      map[*sub]struct{} // subscriptions without users (in their grace period)
 	iter      uint64            // loop iteration counter
-	nConnSubs int               // client subscriptions on all connections
+	lookups   loopLookups
+	nConnSubs int // client subscriptions on all connections
 	conns     map[uint64]*conn
 	pending   []request // acks waiting for the loop to reach their seq
 	roleSeq   map[string]uint64
 	stats     atomic.Value // Stats
 	lastPrune time.Time
+	sweep     bool   // look for expired logins in this iteration
+	authSeq   uint64 // last processed log entry of an auth collection
+	floor     int64  // clients at or before this position cannot resume (loop reset); -1: no reset yet
 }
 
 // New creates an engine for app.
@@ -200,6 +221,9 @@ func New(app core.App, opts Options) *Engine {
 	if opts.PresenceMaxRoom == 0 {
 		opts.PresenceMaxRoom = 1000
 	}
+	if opts.AuthSweep <= 0 {
+		opts.AuthSweep = 15 * time.Second
+	}
 	if opts.Build == "" {
 		opts.Build = executableHash()
 	}
@@ -211,8 +235,12 @@ func New(app core.App, opts Options) *Engine {
 		queries: map[string]QueryFunc{}, methods: map[string]MethodFunc{},
 		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
 		subs: map[string]*sub{}, ix: newIndex(), idle: map[*sub]struct{}{}, conns: map[uint64]*conn{}, roleSeq: map[string]uint64{},
+		floor: -1, lookups: newLoopLookups(),
 	}
+	e.tracked.Store(&map[string][]string{})
 	e.presence = newPresence(e)
+	e.upgrader = upgrader
+	e.upgrader.CheckOrigin = e.checkOrigin
 	e.stats.Store(Stats{})
 	if opts.Timing {
 		e.timing = &timing{}
@@ -245,10 +273,19 @@ type Stats struct {
 	ConnSubs      int
 	Iterations    uint64        // loop iterations that read at least one log entry
 	LoopTime      time.Duration // total time of those iterations
+	Panics        uint64        // recovered panics, in user functions and in the engine
+
+	Lookups         int // values read with QueryCtx.Field that client subscriptions depend on
+	PresenceLookups int // the same for presence joins
 }
 
-// Stats returns the counters as of the last loop iteration.
-func (e *Engine) Stats() Stats { return e.stats.Load().(Stats) }
+// Stats returns the counters as of the last loop iteration (Panics and PresenceLookups: as of now).
+func (e *Engine) Stats() Stats {
+	st := e.stats.Load().(Stats)
+	st.Panics = e.panics.Load()
+	st.PresenceLookups = e.presence.nLookups()
+	return st
+}
 
 // BindHooks wakes the loop after every PocketBase model write (the hooks
 // fire after commit) and stops the engine when the app terminates. Register
@@ -352,5 +389,6 @@ func (e *Engine) Resolve(user, name string, args Args) (*Node, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	return qf(&QueryCtx{User: user, sn: &snap{tx}}, args)
+	node, _, err := e.resolve(name, qf, &QueryCtx{User: user, sn: &snap{tx}, e: e}, args)
+	return node, err
 }

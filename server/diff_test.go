@@ -54,8 +54,8 @@ func registerTestQueries(eng *pbsync.Engine) {
 	// windowed Many limit N; the tree depends on the caller's roles
 	eng.Query("t.conv", func(c *pbsync.QueryCtx, a pbsync.Args) (*pbsync.Node, error) {
 		conv := a.Str("conversation")
-		var ws string
-		if err := c.QueryRow("SELECT workspace FROM conversations WHERE id = ?", conv).Scan(&ws); err != nil {
+		ws, ok := c.FieldStr("conversations", conv, "workspace")
+		if !ok {
 			return nil, notFound("conversation")
 		}
 		msgs := pbsync.From("messages").Fields("text", "internal", "author").OrderDesc("created").Limit(3).
@@ -227,6 +227,11 @@ func runDifferential(t *testing.T, optsList []pbsync.Options, seed int64, batche
 			{c3, "c", "t.unlimited", map[string]any{"ws": ws2}, false},
 			{c4, "a", "t.conv", map[string]any{"conversation": cid(1)}, false},
 			{c4, "b", "t.conv", map[string]any{"conversation": cid(2)}, false},
+			// conversations that move between the workspaces, and one that comes and goes
+			{c1, "k", "t.conv", map[string]any{"conversation": cid(3)}, false},
+			{c2, "e", "t.conv", map[string]any{"conversation": cid(3)}, false},
+			{c3, "d", "t.conv", map[string]any{"conversation": cid(4)}, false},
+			{c2, "f", "t.conv", map[string]any{"conversation": cid(8)}, false},
 		}
 		for _, s := range subs {
 			s.c.subWait(s.id, s.q, s.args)

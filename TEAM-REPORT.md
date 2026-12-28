@@ -594,16 +594,28 @@ failed and 5 were not tested.
 **Security and correctness findings.** We confirmed all five in the code and reproduced
 the first against a local server.
 
-| Finding | Status on 28 December |
+| Finding | Status on 28 December, after the fixes |
 |---|---|
 | PocketBase's REST API was a way around the methods. An agent created a message with another user as its author, anyone could sign up, and any logged-in user could list the users. | Fixed. The engine closes the REST record API to non-superusers when it starts (`server/sync/rest.go`). The same requests now return 403; login still works. |
-| The login token is checked only when the socket opens. | Open; being fixed. |
-| A crash in a user-written query stops the server. | Open; being fixed. |
-| Access decided from a row a query looked up is not re-checked when that row changes. | Open; being fixed. Not reachable in the demo: nothing can move a conversation to another workspace. |
-| Any website can open the sync socket. | Low risk: the token is sent in a message by the page's script, not in a cookie, so another site has no token to send. An option to restrict origins is being added. |
+| The login token is checked only when the socket opens. | Fixed. A socket is closed when its token expires, when the user's password or token key changes, and when the user is deleted. A client can send a renewed token on the open socket. |
+| A crash in a user-written query stops the server. | Fixed. A crash in a query, presence function or method ends that one subscription, join or call. A crash in the engine's own loop resets the loop as a restart would, without ending the process: clients reconnect and reload. |
+| Access decided from a row a query looked up is not re-checked when that row changes. | Fixed. A query reads such a value with a tracked lookup and is run again when the value changes. It was not reachable in the demo: nothing can move a conversation to another workspace. |
+| Any website can open the sync socket. | Low risk: the token is sent in a message by the page's script, not in a cookie, so another site has no token to send. The server now honours PocketBase's `--origins` list for the socket as well. |
 
 The cause of the first finding was ours: the demo server applied the PocketBase
 baseline's API rules even with the sync engine on.
+
+What the fixes cost in speed is in section 5.13. What they leave open:
+
+- **Sign-up and profile changes** no longer work over REST and are not built as methods.
+- **Changing an auth collection's token secret** invalidates every token but changes no
+  user row, so open sockets stay until their tokens expire.
+- **An engine bug that crashes the loop every time** a certain client subscribes would
+  reset everyone repeatedly; there is a short pause but no quarantine.
+- **The demo does not renew tokens,** so a user returns to the login form when the token
+  expires (PocketBase's default is 7 days).
+- **Error text from queries and methods** still reaches the client as written; only
+  crash messages are hidden.
 
 ## 6. Conclusions
 
@@ -649,13 +661,14 @@ commit may run a method twice, and a slow method holds the single writer for eve
 
 - Writes that land in the same millisecond can order ambiguously: the timestamp ties and
   a random id breaks the tie.
-- Only method calls recover from panics. A panic in a query function or in the sync loop
-  would stop the server.
+- A crash in user code or in the engine no longer stops the server (section 5.12), but a
+  crash in the engine's loop makes every client reload.
 - The sync loop is one goroutine. The server used 1.2 to 1.6 of 4 cores at saturation;
   the writer saturates first, and the loop will be the next limit.
 - Query conditions are only `=` and `!=` joined by AND. No counts, pagination, search or
   OR.
-- The login token is checked once, when the socket opens.
+- Sign-up and profile changes have no built-in method, and the REST API they used to go
+  through is closed.
 - Presence has tests but no benchmark, and one lock covers all rooms.
 - Group commit, prepared statements and the C driver are built and tested but not yet the
   defaults.
@@ -671,10 +684,10 @@ jobs, HTTP rate limiting, logs and backups.
 
 1. **Typed client and view bindings.** Generate TypeScript types for queries and methods
    from the Go definitions; ship React hooks with pending and error state.
-2. **Auth glue.** The REST API is closed by default since 28 December (section 5.12).
-   Still to do: re-check sessions on long-lived sockets; panic recovery for user-written
-   queries; a built-in current-user query; sign-up and profile changes as methods, now
-   that they no longer work over REST.
+2. **Auth glue.** Done on 28 December (section 5.12): the REST API is closed by default,
+   sockets end with their login, and crashes in user code are contained. Still to do: a
+   built-in current-user query; sign-up and profile changes as methods; token renewal in
+   the client bindings.
 3. **Developer CLI.** One command for the dev loop; one for a single executable with the
    front end embedded.
 4. **Mutations, actions and background jobs.** Mutations are short transactions; actions

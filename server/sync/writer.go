@@ -71,8 +71,11 @@ func (w *groupWriter) run() {
 				break fill
 			}
 		}
-		w.runBatch(batch)
+		ok := w.e.guard("the group-commit writer", func() { w.runBatch(batch) })
 		for _, j := range batch {
+			if !ok && !j.settled {
+				j.err = errPanic()
+			}
 			close(j.done)
 		}
 	}
@@ -94,9 +97,7 @@ func (w *groupWriter) runBatch(batch []*callJob) {
 		return
 	}
 	var tt txTimes
-	err := e.app.RunInTransaction(func(tx core.App) error {
-		tt.begin(tx)
-		defer tt.end()
+	err := e.inTx(&tt, func(tx core.App) error {
 		sc := e.newStmtCache(tx)
 		for _, j := range batch {
 			if err := e.runCall(tx, sc, j); err != nil {
@@ -106,6 +107,9 @@ func (w *groupWriter) runBatch(batch []*callJob) {
 		return nil
 	})
 	if err == nil {
+		for _, j := range batch {
+			j.settled = true
+		}
 		e.timing.calls(batch, &tt)
 		return
 	}

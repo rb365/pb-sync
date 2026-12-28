@@ -60,6 +60,8 @@ type connSub struct {
 	query string
 	args  Args
 	s     *sub
+
+	lookups []lookup // what the query function read with QueryCtx.Field
 }
 
 const (
@@ -69,18 +71,21 @@ const (
 	reqUnsub
 	reqAck
 	reqRaw
-	reqSlow // presence found the connection's queue full
+	reqSlow  // presence found the connection's queue full
+	reqAuth  // the client sent a new token
+	reqExpel // the reader found the login ended or a new token invalid
 )
 
 type request struct {
 	kind  int
 	c     *conn
-	id    string // client sub id or call id
+	id    string // client sub id or call id; reqExpel: the message for the client
 	query string
 	args  Args
 	since *uint64
 	seq   uint64 // reqAck: deliver once the loop has reached this position
 	msg   []byte // reqAck: the ack object; reqRaw: a whole message
+	login *login // reqAuth
 }
 
 func (e *Engine) push(r request) {
@@ -99,6 +104,8 @@ func (e *Engine) loop() {
 		defer t.Stop()
 		tick = t.C
 	}
+	sweep := time.NewTicker(e.opts.AuthSweep)
+	defer sweep.Stop()
 	for {
 		select {
 		case <-e.stop:
@@ -114,9 +121,15 @@ func (e *Engine) loop() {
 				time.Sleep(wait)
 			}
 		case <-tick:
+		case <-sweep.C:
+			e.sweep = true
 		}
 		last = time.Now()
-		if err := e.iterate(); err != nil {
+		var err error
+		if !e.guard("the sync loop", func() { err = e.iterate() }) {
+			e.resetLoop()
+			time.Sleep(100 * time.Millisecond)
+		} else if err != nil {
 			e.app.Logger().Error("pbsync: loop iteration failed", "error", err)
 			time.Sleep(100 * time.Millisecond)
 		}
@@ -183,6 +196,10 @@ func (e *Engine) iterate() error {
 		}
 	}
 	roleUsers := map[string]bool{}
+	var authRows map[authRow]bool // changed rows of auth collections; nil in most batches
+	var authSeq uint64
+	watched := e.lookups.watch(e, from)
+	var changed map[lookupKey]lookupVal // looked-up values the batch changes; nil in most batches
 	for _, en := range entries {
 		if en.tbl == "_call" {
 			var m struct {
@@ -204,6 +221,16 @@ func (e *Engine) iterate() error {
 				}
 			}
 		}
+		if fields := watched[en.tbl]; fields != nil {
+			changed = e.lookups.note(en, fields, changed)
+		}
+		if t := e.schema[en.tbl]; t != nil && t.auth {
+			if authRows == nil {
+				authRows = map[authRow]bool{}
+			}
+			authRows[authRow{en.tbl, en.id}] = true
+			authSeq = en.seq
+		}
 		for _, s := range e.routed(en) {
 			touch(s)
 			if rerun {
@@ -213,6 +240,7 @@ func (e *Engine) iterate() error {
 			}
 		}
 	}
+	e.checkLogins(sn, authRows, authSeq, reqs) // before anything is sent to them
 	for _, s := range touched {
 		key := s.plan.key
 		if s.dirty {
@@ -240,8 +268,7 @@ func (e *Engine) iterate() error {
 			e.app.Logger().Error("pbsync: subscription failed", "error", s.err)
 			for cs := range s.users {
 				frameOf(cs.c).subs = append(frameOf(cs.c).subs, subError(cs.id, "internal", s.err.Error()))
-				delete(cs.c.subs, cs.id)
-				e.nConnSubs--
+				e.detach(cs)
 			}
 			e.dropSub(key, s)
 			continue
@@ -262,10 +289,10 @@ func (e *Engine) iterate() error {
 
 	ph.applied = time.Now()
 
-	// 2. Revocation: a roles change re-resolves the affected users' subscriptions
-	// (and, on another goroutine, their presence joins).
-	if len(roleUsers) > 0 && len(e.presence.fns) > 0 {
-		go e.presence.recheck(roleUsers)
+	// 2. Revocation: a roles change re-resolves the affected users' subscriptions,
+	// a changed lookup those that read it (and, on another goroutine, presence joins).
+	if len(roleUsers)+len(changed) > 0 && len(e.presence.fns) > 0 {
+		go e.guard("presence recheck", func() { e.presence.recheck(roleUsers, changed) })
 	}
 	for _, c := range e.conns {
 		if len(roleUsers) == 0 {
@@ -281,6 +308,13 @@ func (e *Engine) iterate() error {
 		for _, cs := range css {
 			e.subscribe(sn, pos, frameOf(c), c, cs.id, cs.query, cs.args, nil, true)
 		}
+	}
+	for cs := range e.lookups.affected(changed) {
+		c := cs.c
+		if c.closed || c.subs[cs.id] != cs || roleUsers[c.user] {
+			continue // gone, or resolved again just above
+		}
+		e.subscribe(sn, pos, frameOf(c), c, cs.id, cs.query, cs.args, nil, true)
 	}
 
 	// 3. Requests, in arrival order, in the same snapshot.
@@ -304,6 +338,12 @@ func (e *Engine) iterate() error {
 			}
 		case reqSlow:
 			e.dropSlow(r.c)
+		case reqAuth:
+			if !r.c.closed && (e.authSeq <= r.login.pos || e.checkLogin(sn, r.c, r.login)) {
+				r.c.login = r.login
+			}
+		case reqExpel:
+			e.expel(r.c, r.id)
 		}
 	}
 	waiting := e.pending[:0]
@@ -325,8 +365,15 @@ func (e *Engine) iterate() error {
 			e.dropSub(s.plan.key, s)
 		}
 	}
+	if e.sweep { // after the requests: one may have brought a new token
+		e.sweep = false
+		e.sweepLogins(now)
+	}
 
 	ph.requests = time.Now()
+	if len(entries) > 0 && e.testPanic.CompareAndSwap(true, false) {
+		panic("PanicNextBatch")
+	}
 
 	// 5. One frame per connection.
 	for c, f := range out {
@@ -347,7 +394,7 @@ func (e *Engine) iterate() error {
 	e.timing.loop(&ph)
 	e.pos.Store(pos)
 	prev := e.stats.Load().(Stats)
-	st := Stats{Pos: pos, Subscriptions: len(e.subs), Connections: len(e.conns), ConnSubs: e.nConnSubs,
+	st := Stats{Pos: pos, Subscriptions: len(e.subs), Connections: len(e.conns), ConnSubs: e.nConnSubs, Lookups: len(e.lookups.subs),
 		Iterations: prev.Iterations, LoopTime: prev.LoopTime}
 	if len(entries) > 0 {
 		st.Iterations++
@@ -356,7 +403,7 @@ func (e *Engine) iterate() error {
 	e.stats.Store(st)
 	if now.Sub(e.lastPrune) > e.opts.PruneEvery {
 		e.lastPrune = now
-		go e.prune(pos)
+		go e.guard("prune", func() { e.prune(pos) })
 	}
 	return nil
 }
@@ -392,8 +439,8 @@ func readEntries(tx *sql.Tx, from uint64) ([]*entry, error) {
 // subscribe resolves a query for a connection and attaches it to the shared
 // subscription for the resolved tree, creating it from this snapshot if needed.
 // With since, the client gets the frames it missed if the ring still covers
-// them, else a reset. revalidate (after a roles change) keeps the connection's
-// subscription untouched when the tree did not change.
+// them, else a reset. revalidate (after a roles change or a changed lookup) keeps
+// the connection's subscription untouched when the tree did not change.
 func (e *Engine) subscribe(sn *snap, pos uint64, f *frame, c *conn, id, query string, args Args, since *uint64, revalidate bool) {
 	old := c.subs[id]
 	fail := func(code, msg string) {
@@ -407,17 +454,14 @@ func (e *Engine) subscribe(sn *snap, pos uint64, f *frame, c *conn, id, query st
 		fail("not_found", "unknown query "+jq(query))
 		return
 	}
-	node, err := qf(&QueryCtx{User: c.user, sn: sn}, args)
+	ctx := &QueryCtx{User: c.user, sn: sn, e: e}
+	_, p, err := e.resolve(query, qf, ctx, args)
 	if err != nil {
 		fail(errorCode(err))
 		return
 	}
-	p, err := newPlan(node, e.schema)
-	if err != nil {
-		fail("bad_query", err.Error())
-		return
-	}
 	if revalidate && old != nil && old.s.plan.key == p.key {
+		e.lookups.set(old, ctx.lookups)
 		return
 	}
 	s := e.subs[p.key]
@@ -442,14 +486,19 @@ func (e *Engine) subscribe(sn *snap, pos uint64, f *frame, c *conn, id, query st
 	}
 	cs := &connSub{c: c, id: id, query: query, args: args, s: s}
 	c.subs[id] = cs
+	e.lookups.set(cs, ctx.lookups)
+	old = cs // the one fail has to end from here on
 	s.users[cs] = struct{}{}
 	s.idle = time.Time{}
 	delete(e.idle, s)
 	e.nConnSubs++
 
-	// Resume only if the ring covers (since, pos] and the user's roles did not
-	// change since then (a roles change could have resolved a different tree).
-	if since != nil && *since >= s.ringBase && *since <= pos && e.roleSeq[c.user] <= *since {
+	// Resume only if the ring covers (since, pos], neither the user's roles nor
+	// the values looked up changed since then (the client could have the data of
+	// a different tree), and the loop was not reset. At floor itself it is not known whether the
+	// client got there before or after the reset.
+	if since != nil && int64(*since) > e.floor && *since >= s.ringBase && *since <= pos && e.roleSeq[c.user] <= *since &&
+		!e.lookups.changedSince(ctx.lookups, *since, pos) {
 		var b bytes.Buffer
 		b.WriteByte('[')
 		for _, r := range s.ring {
@@ -500,6 +549,7 @@ func (e *Engine) dropSub(key string, s *sub) {
 func (e *Engine) detach(cs *connSub) {
 	delete(cs.c.subs, cs.id)
 	delete(cs.s.users, cs)
+	e.lookups.set(cs, nil)
 	e.nConnSubs--
 	if len(cs.s.users) == 0 {
 		cs.s.idle = time.Now()

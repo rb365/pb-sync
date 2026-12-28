@@ -19,6 +19,7 @@ type tableInfo struct {
 	name   string
 	render map[string]int // visible field -> render kind
 	fields []string       // visible fields, id first
+	auth   bool           // an auth collection
 }
 
 // schema describes every synced table: all non-system base and auth collections.
@@ -34,7 +35,7 @@ func loadSchema(app core.App) (schema, error) {
 		if c.System || strings.HasPrefix(c.Name, "_") {
 			continue
 		}
-		t := &tableInfo{name: c.Name, render: map[string]int{}}
+		t := &tableInfo{name: c.Name, render: map[string]int{}, auth: c.IsAuth()}
 		for _, f := range c.Fields {
 			if f.GetHidden() {
 				continue // password, tokenKey, and fields marked hidden

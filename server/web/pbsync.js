@@ -3,6 +3,7 @@
 //   const client = connect({ url: "ws://host/sync", token, onStatus })
 //   const unsubscribe = client.subscribe("inbox", { workspace }, ({ data, error, ready }) => ...)
 //   await client.call("messages.send", { conversation, text })  // effects are already in data
+//   client.setToken(token)  // a renewed login, before the old token expires
 //   const room = client.presence("conversation", { conversation }, { typing: false }, (members, err) => ...)
 //
 // One store per query. The server sends row-level changes; the nested result
@@ -47,7 +48,7 @@ export class Client {
     const ws = new this.WS(this.url);
     this.ws = ws;
     this.ready = false;
-    ws.onopen = () => ws.send(JSON.stringify({ t: "auth", token: this.token }));
+    ws.onopen = () => this.sendAuth();
     ws.onmessage = (ev) => this.receive(JSON.parse(ev.data));
     ws.onclose = () => {
       if (this.ws !== ws) return;
@@ -59,6 +60,20 @@ export class Client {
       this.timer = setTimeout(() => this.open(), delay);
     };
     ws.onerror = () => {}; // onclose follows
+  }
+
+  sendAuth() {
+    this.sentToken = this.token;
+    this.ws.send(JSON.stringify({ t: "auth", token: this.token }));
+  }
+
+  // setToken replaces the token with a newer one of the same user. The server
+  // closes the connection when the token it has expires, so call this in time;
+  // subscriptions and rooms go on undisturbed. After an auth error the client
+  // has stopped: connect again with a new one.
+  setToken(token) {
+    this.token = token;
+    if (this.ready) this.sendAuth();
   }
 
   send(msg) {
@@ -73,6 +88,7 @@ export class Client {
         this.build = m.build;
         this.ready = true;
         this.attempt = 0;
+        if (this.token !== this.sentToken) this.sendAuth(); // setToken while connecting
         this.setStatus("open", { user: m.user, build: m.build, buildChanged });
         for (const [id, s] of this.subs) this.sendSub(id, s);
         for (const [id, c] of this.calls) this.send({ t: "call", id, m: c.name, args: c.args });

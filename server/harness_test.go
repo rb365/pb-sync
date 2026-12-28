@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"reflect"
@@ -30,6 +31,7 @@ type testServer struct {
 	app core.App
 	eng *pbsync.Engine
 	url string
+	mux http.Handler
 
 	mu         sync.Mutex
 	verifyErrs []error
@@ -84,7 +86,7 @@ func newTestServer(t *testing.T, opts pbsync.Options, agents, convs, msgs int, e
 		eng.Stop()
 		_ = app.ResetBootstrapState()
 	})
-	ts.app, ts.eng, ts.url = app, eng, "ws"+strings.TrimPrefix(srv.URL, "http")+"/sync"
+	ts.app, ts.eng, ts.mux, ts.url = app, eng, mux, "ws"+strings.TrimPrefix(srv.URL, "http")+"/sync"
 	return ts
 }
 
@@ -108,6 +110,10 @@ func (ts *testServer) token(user string) string {
 		ts.t.Fatal(err)
 	}
 	return tok
+}
+
+func (ts *testServer) http() string {
+	return "http" + strings.TrimSuffix(strings.TrimPrefix(ts.url, "ws"), "/sync")
 }
 
 // exec runs a raw SQL write. The triggers log it; nothing wakes the loop.
@@ -181,9 +187,15 @@ type client struct {
 	bytes   int
 
 	presence map[string]*mPresence // by join id
+	protoErr *wireErr              // the last "err" message
 }
 
 func dial(t *testing.T, ts *testServer, user string) *client {
+	t.Helper()
+	return dialToken(t, ts, ts.token(user))
+}
+
+func dialToken(t *testing.T, ts *testServer, token string) *client {
 	t.Helper()
 	ws, _, err := websocket.DefaultDialer.Dial(ts.url, nil)
 	if err != nil {
@@ -191,7 +203,7 @@ func dial(t *testing.T, ts *testServer, user string) *client {
 	}
 	c := &client{t: t, ws: ws, subs: map[string]*mSub{}, acks: map[string]ack{}, presence: map[string]*mPresence{}}
 	c.cond = sync.NewCond(&c.mu)
-	if err := ws.WriteJSON(map[string]any{"t": "auth", "token": ts.token(user)}); err != nil {
+	if err := ws.WriteJSON(map[string]any{"t": "auth", "token": token}); err != nil {
 		t.Fatal(err)
 	}
 	var hello struct{ T, User, Build string }
@@ -219,9 +231,10 @@ func (c *client) read() {
 			return
 		}
 		var f struct {
-			T    string `json:"t"`
-			Seq  uint64 `json:"seq"`
-			Subs []struct {
+			T             string `json:"t"`
+			Code, Message string // err
+			Seq           uint64 `json:"seq"`
+			Subs          []struct {
 				ID    string            `json:"id"`
 				Reset bool              `json:"reset"`
 				Shape []shapeLevel      `json:"shape"`
@@ -240,6 +253,9 @@ func (c *client) read() {
 		c.mu.Lock()
 		c.nframes++
 		c.bytes += len(data)
+		if f.T == "err" {
+			c.protoErr = &wireErr{f.Code, f.Message}
+		}
 		if f.T == "presence" {
 			c.applyPresence(data)
 		}

@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/pocketbase/dbx"
@@ -23,6 +22,7 @@ type callJob struct {
 	dupSeq    uint64 // a retried call id: the seq of the original commit
 	dupResult string
 	err       error
+	settled   bool          // the outcome is known: committed, or err is set
 	done      chan struct{} // group commit: closed when the job is finished
 }
 
@@ -65,17 +65,36 @@ func (e *Engine) call(c *conn, id, name string, args Args) {
 // runSolo runs one call in a transaction of its own.
 func (e *Engine) runSolo(j *callJob) {
 	var tt txTimes
-	err := e.app.RunInTransaction(func(tx core.App) error {
-		tt.begin(tx)
-		defer tt.end()
-		return e.runCall(tx, e.newStmtCache(tx), j)
-	})
+	err := e.inTx(&tt, func(tx core.App) error { return e.runCall(tx, e.newStmtCache(tx), j) })
 	if j.err == nil {
 		j.err = err // the commit failed
 	}
+	j.settled = true
 	if err == nil {
 		e.timing.calls([]*callJob{j}, &tt)
 	}
+}
+
+// inTx runs fn in a write transaction. The error says whether it committed:
+// PocketBase runs its after-commit hooks inside RunInTransaction, and an error
+// or a panic in one of them is only logged. The calls have taken effect then,
+// and the loop will acknowledge them.
+func (e *Engine) inTx(tt *txTimes, fn func(tx core.App) error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			e.panicked("a write transaction", r)
+			err = errPanic()
+		}
+		if err != nil && !tt.committed.IsZero() {
+			e.app.Logger().Error("pbsync: after-commit hook failed", "error", err)
+			err = nil
+		}
+	}()
+	return e.app.RunInTransaction(func(tx core.App) error {
+		tt.begin(tx)
+		defer tt.end()
+		return fn(tx)
+	})
 }
 
 // stmtCache prepares the engine's own statements (duplicate check, marker,
@@ -113,7 +132,8 @@ func (sc *stmtCache) query(tx core.App, sql string) *dbx.Query {
 func (e *Engine) runCall(tx core.App, sc *stmtCache, j *callJob) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("method %s panicked: %v", j.name, r)
+			e.panicked("method "+j.name, r)
+			err = errPanic()
 		}
 		j.err = err
 	}()
