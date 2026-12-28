@@ -58,6 +58,10 @@ publish-composite.
 | Meteor, flat | 10.5 ms | 180 | 2.50 s | 2.05 s | 125 KB | 532–605 MB |
 | Meteor, composite | 1,766 ms (saturated) | 24 | 20.0 s | 19.0 s | 102 KB | 773–1,818 MB |
 
+The "Meteor, composite" row was not reproduced by a teammate's re-run of the same setup
+(12 ms median, 35 writes/s, 4.2 s load); treat it as unreliable. `TEAM-REPORT.md` section
+5.12 has their other figures.
+
 500 clients:
 
 | System | S1 p50 | S4 writes/s | S2 load | S3 reconnect | Idle memory |
@@ -163,6 +167,8 @@ Whole prototype server on the fork, 500 users, 32 writers:
   writes/s with 8 writers against 3,468–3,795 for SQLite on one connection. Using it would
   need a log sequenced at commit time (or read up to a low-water mark), no shared counter
   rows, and whole-method retries.
+- Re-running: the concurrent-mode server needs a patched copy of the fork;
+  `turso-eval/README.md` has the build steps.
 
 ## SQLite driver: pure Go against C
 

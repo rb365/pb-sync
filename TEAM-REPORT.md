@@ -4,7 +4,8 @@ Tests, results and conclusions from the prototype phase (30 November to 1 Decemb
 
 Updated on 27 December 2026 with the build fixes (section 5.10), a check of the new builds
 (section 5.11), presence and a connection heartbeat (section 3), and a pointer to
-`BACKLOG.md`. The benchmark sections otherwise describe the code as it was on 1 December.
+`BACKLOG.md`. Updated on 28 December with a teammate's independent review and the fixes
+that followed (section 5.12). The benchmark sections otherwise describe the code as it was on 1 December.
 
 ## 1. Summary
 
@@ -23,10 +24,13 @@ machine:
 | Does latency depend on user count? | No, once the routing index was added. |
 | Write throughput | About 1,000 writes/s at first; about 2,800 writes/s after three changes (group commit, prepared statements, C SQLite driver). |
 | Memory | About 516 MB with 10,000 clients connected (roughly 50 KB each). |
-| Against PocketBase realtime | 6 to 11 times lower latency, 10 to 20 times higher write throughput in our test app. |
-| Against Meteor (flat publications) | 4 times lower latency, 5 to 10 times higher throughput, a fifth to an eighth of the memory. |
+| Against PocketBase realtime | 5 to 11 times lower latency, 10 to 20 times higher write throughput in our test app. |
+| Against Meteor (flat publications) | 3 to 4 times lower latency, 5 to 10 times higher throughput, a fifth of the memory or less. |
 | Is SQLite the bottleneck? | No. Our own code holding the single writer was. |
 | Should we move to Turso? | Not now. Its single-writer mode is 10–20% faster than pure-Go SQLite, but the C SQLite driver is 28–40% faster, and Turso's concurrent mode breaks our change log. |
+
+The two comparison rows give the range over our runs and a teammate's independent re-run
+on a faster machine (section 5.12), which found slightly smaller latency ratios than ours.
 
 Decisions taken:
 
@@ -198,6 +202,12 @@ baselines at 100 clients have 5; the 10,000-user runs have 2.
 | PocketBase, join rule | 28.3 ms | 56 | 1.38 s | 1.32 s | 97 KB | 179 MB |
 | Meteor, flat | 10.5 ms | 180 | 2.50 s | 2.05 s | 125 KB | 605 MB |
 | Meteor, composite | 1,766 ms (saturated) | 24 | 20.0 s | 19.0 s | 102 KB | 1,818 MB |
+
+**The "Meteor, composite" row was not reproduced.** A teammate's re-run of the same setup
+(section 5.12) measured a 12 ms median with a 703 ms p95, 35 writes/s and a 4.2 s load.
+In our run the server was at 83% of its write capacity during the latency test, against
+58% in theirs, which explains the latency but not a load five times slower. Treat this
+row as unreliable. No conclusion in this report depends on it.
 
 500 clients.
 
@@ -430,6 +440,10 @@ partly explained.
 - Using it would need a log sequenced at commit time, no shared counter rows, and
   whole-method retries on conflict.
 
+**Re-running this.** The fork opens every connection in single-writer mode, so the
+concurrent-mode server runs need a one-line patch to a copy of it.
+`turso-eval/README.md` has the build steps.
+
 ### 5.10 SQLite driver: pure Go against C
 
 The same server built on `modernc.org/sqlite` (pure Go, PocketBase's default) and on
@@ -541,6 +555,56 @@ of 2 rounds):
 
 Raw results: `results-build/`; script: `bench/build_run_matrix.sh`.
 
+### 5.12 Independent review (27–28 December)
+
+A teammate re-ran the benchmarks and probed a running server from outside. They used
+commit `8bbf41a`, which predates the build fixes, presence and the heartbeat, on another
+4-vCPU virtual machine, with one run per cell.
+
+**Benchmark claims.** Of 62 claims checked, 23 reproduced, 32 reproduced in part, 2
+failed and 5 were not tested.
+
+- **"In part" means the direction held and the absolute figure did not.** Almost all of
+  those figures were better than ours, for the reason section 5.11 gives: a faster host.
+
+  | Measurement | This report | Their re-run |
+  |---|---|---|
+  | 10,000 users, delivery p50 at 200 writes/s | 1.38 ms | 1.07 ms |
+  | 10,000 users, writes/s, default flags | 954 | 1,335 |
+  | 10,000 users, writes/s, group commit and prepared statements | 1,858 | 2,832 |
+  | 10,000 users, memory when idle | 516 MB | 515 MB |
+  | C driver against pure Go, default flags | +28% | +30% |
+  | C driver against pure Go, group commit and prepared statements | +40% | +48% |
+  | Patched Turso, single-writer mode, against pure-Go SQLite | +10–20% | +12% |
+
+- **Ratios against the baselines were somewhat smaller than ours.** Latency against
+  PocketBase: 5.3 to 8.7 times lower (we had 6 to 11). Latency against flat Meteor: 2.7
+  to 3.8 times lower (we had 4). Throughput ratios were within our ranges or just under
+  them (4.7 times against flat Meteor, where we said 5 to 10). The summary now gives
+  ranges that cover both.
+- **Failed: downloading the Go toolchain.** `server/go.mod` said `go 1.27`, which their
+  Go could not resolve to a toolchain. It now says `go 1.27.0`. We could not reproduce
+  the failure with Go 1.24.7, which resolved the old line.
+- **Failed: the Meteor composite row at 100 clients** (see the note in section 5.1).
+- **Not tested:** the earlier-build rate sweep, throughput with failing calls, the other
+  storage engines, Meteor composite at 500 clients, and the Turso concurrent-mode server
+  runs. The last could not be built from our documentation; `turso-eval/README.md` now
+  has the steps.
+
+**Security and correctness findings.** We confirmed all five in the code and reproduced
+the first against a local server.
+
+| Finding | Status on 28 December |
+|---|---|
+| PocketBase's REST API was a way around the methods. An agent created a message with another user as its author, anyone could sign up, and any logged-in user could list the users. | Fixed. The engine closes the REST record API to non-superusers when it starts (`server/sync/rest.go`). The same requests now return 403; login still works. |
+| The login token is checked only when the socket opens. | Open; being fixed. |
+| A crash in a user-written query stops the server. | Open; being fixed. |
+| Access decided from a row a query looked up is not re-checked when that row changes. | Open; being fixed. Not reachable in the demo: nothing can move a conversation to another workspace. |
+| Any website can open the sync socket. | Low risk: the token is sent in a message by the page's script, not in a cookie, so another site has no token to send. An option to restrict origins is being added. |
+
+The cause of the first finding was ours: the demo server applied the PocketBase
+baseline's API rules even with the sync engine on.
+
 ## 6. Conclusions
 
 1. **The design works and is fast.** Server-defined queries, incremental maintenance and
@@ -607,9 +671,10 @@ jobs, HTTP rate limiting, logs and backups.
 
 1. **Typed client and view bindings.** Generate TypeScript types for queries and methods
    from the Go definitions; ship React hooks with pending and error state.
-2. **Auth glue.** Lock every collection's REST rules by default so the REST API is not a
-   side door; re-check sessions on long-lived sockets; a built-in current-user query;
-   panic recovery for user-written queries.
+2. **Auth glue.** The REST API is closed by default since 28 December (section 5.12).
+   Still to do: re-check sessions on long-lived sockets; panic recovery for user-written
+   queries; a built-in current-user query; sign-up and profile changes as methods, now
+   that they no longer work over REST.
 3. **Developer CLI.** One command for the dev loop; one for a single executable with the
    front end embedded.
 4. **Mutations, actions and background jobs.** Mutations are short transactions; actions

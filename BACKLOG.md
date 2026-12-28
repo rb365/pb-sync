@@ -135,6 +135,13 @@ message limit, and the server keeps them for the life of the subscription or joi
 logged-in client could use that to hold memory. Cap ids at a few dozen bytes and
 arguments at a few kilobytes.
 
+### 11. Accounts without the REST record API
+
+The engine closes PocketBase's REST record API (28 December), so signing up and editing
+one's own profile no longer work over REST unless the auth collection is listed in
+`Options.OpenREST`. A framework needs these out of the box: built-in methods for sign-up
+and profile changes, and a built-in current-user query. The demo has no sign-up at all.
+
 ## Features to build with the client bindings
 
 ### Pending rows by client-chosen id

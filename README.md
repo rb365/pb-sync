@@ -65,6 +65,18 @@ build sets and why; a plain `go build -tags mattn` is refused on purpose.
 With `--group-commit`, a method can run twice, so methods must have no side effects
 outside their transaction.
 
+## Access control
+
+- **Reads** are checked in the query function and **writes** in the method. Both see the
+  user's roles (`c.HasRole(scope, roles...)`).
+- **PocketBase's REST record API is closed** to everyone but superusers while the engine
+  runs. Otherwise a collection's API rules would be a second way in, past the methods.
+  Logging in, token refresh, password reset and email verification still work over REST.
+  Signing up and editing one's own record over REST do not: write a method, or list the
+  collection in `Options.OpenREST`, whose rules are then yours to get right.
+- **The dashboard** keeps full access, and what is changed there reaches subscribers
+  like any other write.
+
 ## Presence
 
 On the server, a presence function checks access and names the room:
