@@ -218,6 +218,25 @@ client joined a presence room in these runs, so presence under load is not measu
 Details in `TEAM-REPORT.md` section 5.11. Raw results: `results-build/`; script:
 `bench/build_run_matrix.sh` (its header says how each binary was built).
 
+## Cost of the review fixes (28 December)
+
+Build before the fixes (`8a59a03`) against the build after them (`e77ab6a`), C driver,
+3 alternating runs per cell, 46 runs, none failed, no missing or foreign deliveries.
+
+| Measurement | Before | After |
+|---|---|---|
+| Isolated 500: S4, default flags | 1,317 writes/s | 1,319 writes/s |
+| Isolated 500: S4, group commit and prepare | 2,761 writes/s | 2,934 writes/s |
+| Isolated 500: S1 at 800/s, group commit, p50 / p95 | 1.13 / 7.21 ms | 1.11 / 6.81 ms |
+| Shared 500: S1 p50 / p95 | 4.99 / 8.07 ms | 5.07 / 8.29 ms |
+| Shared 500: S4 | 497 writes/s | 536 writes/s |
+| 10,000 connections: S1 at 200/s, p50 / p95 | 1.34 / 1.88 ms | 1.33 / 1.85 ms |
+
+No measurable cost; all differences are within the spread between runs. This host
+matches the 1 December machine, not the 27 December one. Details in `TEAM-REPORT.md`
+section 5.13. Raw results: `results-fixes/`; script: `bench/build_run_matrix.sh` with
+`PART=fixes`.
+
 ## Known limits
 
 - Same-millisecond writes to one conversation tie on `created`; the random id breaks the

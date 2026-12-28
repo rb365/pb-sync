@@ -4,8 +4,8 @@ Tests, results and conclusions from the prototype phase (30 November to 1 Decemb
 
 Updated on 27 December 2026 with the build fixes (section 5.10), a check of the new builds
 (section 5.11), presence and a connection heartbeat (section 3), and a pointer to
-`BACKLOG.md`. Updated on 28 December with a teammate's independent review and the fixes
-that followed (section 5.12). The benchmark sections otherwise describe the code as it was on 1 December.
+`BACKLOG.md`. Updated on 28 December with a teammate's independent review, the fixes
+that followed (section 5.12) and their cost in speed (section 5.13). The benchmark sections otherwise describe the code as it was on 1 December.
 
 ## 1. Summary
 
@@ -605,7 +605,7 @@ the first against a local server.
 The cause of the first finding was ours: the demo server applied the PocketBase
 baseline's API rules even with the sync engine on.
 
-What they leave open:
+What the fixes cost in speed is in section 5.13. What they leave open:
 
 - **Sign-up and profile changes** no longer work over REST and are not built as methods.
 - **Changing an auth collection's token secret** invalidates every token but changes no
@@ -616,6 +616,47 @@ What they leave open:
   expires (PocketBase's default is 5 days).
 - **Error text from queries and methods** still reaches the client as written; only
   crash messages are hidden.
+
+### 5.13 What the review fixes cost in speed (28 December)
+
+The fixes add work to the hot path: every log entry is checked against the watched
+lookup fields and the auth collections, every query runs inside a recover, and the test
+app's conversation query now uses a tracked lookup on every subscription. We compared
+the build before the fixes (commit `8a59a03`) with the build after them (`e77ab6a`),
+alternating, 3 runs per cell (2 for 10,000 connections). All 46 runs completed with no
+failed call and no missing or misdirected delivery.
+
+| Measurement (C driver unless noted) | Before | After |
+|---|---|---|
+| One workspace per user, 500 users: burst, default flags | 1,317 writes/s | 1,319 writes/s |
+| Same: burst, group commit and prepared statements | 2,761 writes/s | 2,934 writes/s |
+| Same: delivery p50 / p95 at 800 writes/s, group commit | 1.13 / 7.21 ms | 1.11 / 6.81 ms |
+| Same, pure Go: burst, group commit and prepared statements | 1,949 writes/s | 1,994 writes/s |
+| Shared workspace, 500 clients: delivery p50 / p95 | 4.99 / 8.07 ms | 5.07 / 8.29 ms |
+| Shared workspace, 500 clients: burst | 497 writes/s | 536 writes/s |
+| Shared workspace, 500 clients: all load at once | 0.54 s | 0.48 s |
+| 10,000 connections: delivery p50 / p95 at 200 writes/s | 1.34 / 1.88 ms | 1.33 / 1.85 ms |
+| 10,000 connections: connect and load | 4.3 s | 4.2 s |
+| 10,000 connections: memory | 548 MB | 538 MB |
+
+- **No measurable cost.** Every difference is inside the spread between runs: the
+  group-commit burst ranged over 2,738–3,012 before and 2,737–2,998 after, and the
+  shared burst over 495–552 before and 452–607 after. The "after" figures being slightly
+  higher is not a gain.
+- **Memory is 2–4 MB higher at 500 idle clients** (118 to 120–122 MB with one workspace
+  per user, 60 to 63 MB shared). Right after 500 clients load at once in the shared
+  workspace the new build held 153 MB against 138 MB. At 10,000 connections it measured
+  lower, so we read this as a small cost at most.
+- **The machine changed again.** The session's VM was replaced before this run. This
+  host reports a 2.10 GHz Xeon like the 1 December machine, and the unchanged "before"
+  binary gives 1,317 and 2,761 writes/s here against 2,036 and 4,332 on the 27 December
+  host. These figures therefore line up with the headline numbers (1,345 and 2,808),
+  not with section 5.11.
+- **Not measured:** the fixes in action. No run had a token expire, a password change,
+  a crash, or a looked-up value change, so this is the standing cost only. Presence is
+  still not load-tested.
+
+Raw results: `results-fixes/`; script: `bench/build_run_matrix.sh` with `PART=fixes`.
 
 ## 6. Conclusions
 
@@ -715,6 +756,7 @@ Not planned: scaling across several servers, and a package ecosystem of our own.
 | `results-sweep/`, `results-iso/`, `results-iso-sweep/`, `results-big/` | Earlier passes and rate sweeps |
 | `results-driver/` | Pure-Go against C driver |
 | `results-build/` | Old builds against new builds (27 December, different machine) |
+| `results-fixes/` | Before and after the review fixes (28 December) |
 | `RESULTS.md` | Shorter results summary |
 | `BACKLOG.md` | Ideas deferred for later review, and suspected bugs found in the port branches |
 
