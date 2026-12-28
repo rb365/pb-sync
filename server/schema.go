@@ -91,7 +91,10 @@ JOIN messages m ON m.id = (SELECT m2.id FROM messages m2 WHERE m2.conversation =
 	return nil
 }
 
-// applyRules sets the PocketBase API rules (used only by the stock-PocketBase baseline).
+// applyRules sets the PocketBase API rules of the stock-PocketBase baseline
+// (serve --sync=off). They let any agent of a workspace create messages with
+// any author, so they must not be in force next to the sync engine, which
+// closes the REST record API when it starts (sync/rest.go).
 func applyRules(app core.App, mode string) error {
 	authed := `@request.auth.id != ""`
 	var conv, msg, msgCreate string

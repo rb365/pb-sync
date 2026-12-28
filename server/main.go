@@ -37,7 +37,7 @@ func main() {
 	flags.StringVar(&syncFlag, "sync", "on", "serve: on = sync engine, off = plain PocketBase without triggers")
 	flags.StringVar(&opts.Mode, "mode", "incremental", "serve: incremental|rerun")
 	flags.BoolVar(&opts.Verify, "verify", false, "serve: after every batch compare the incremental state with a full query")
-	flags.StringVar(&rules, "rules", "join", "serve: PocketBase API rules for the baseline, join|simple")
+	flags.StringVar(&rules, "rules", "join", "serve --sync=off: PocketBase API rules for the baseline, join|simple")
 	var indexFlag string
 	flags.StringVar(&indexFlag, "index", "on", "serve: on = route log entries through the subscription index, off = test every entry against every subscription")
 	// write path (see writepath.go); the defaults are the behaviour without them
@@ -73,8 +73,12 @@ func main() {
 	app.RootCmd.AddCommand(seedCmd)
 
 	app.OnServe().BindFunc(func(se *core.ServeEvent) error {
-		if err := applyRules(se.App, rules); err != nil {
-			return err
+		// The baseline's API rules. With sync on, the engine closes the REST
+		// record API instead (sync/rest.go): access is checked in queries and methods.
+		if syncFlag == "off" {
+			if err := applyRules(se.App, rules); err != nil {
+				return err
+			}
 		}
 		switch indexFlag {
 		case "on", "off":

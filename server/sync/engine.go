@@ -37,6 +37,7 @@ type Options struct {
 	LoopDelay    time.Duration                        // start an iteration at most this often after a wake-up (batches writes); default 0
 	PrepareStmts bool                                 // prepare the engine's statements once per write transaction (method.go stmtCache)
 	OpenRead     func(dbPath string) (*sql.DB, error) // opens the engine's read-only connections; default: modernc.org/sqlite
+	OpenREST     []string                             // collections whose PocketBase API rules are left alone (rest.go); default: none, "*": all
 
 	Ping             time.Duration // ping connections this often and drop those silent for 2*Ping+5s; default 20s, <0 off
 	PresenceFlush    time.Duration // send a room's presence changes at most this often; default 50ms
@@ -263,8 +264,12 @@ func (e *Engine) BindHooks() {
 	})
 }
 
-// Start installs triggers, opens the read connection and starts the loop.
+// Start closes the REST record API (rest.go), installs triggers, opens the
+// read connections and starts the loop.
 func (e *Engine) Start() error {
+	if err := e.LockREST(); err != nil {
+		return err
+	}
 	s, err := loadSchema(e.app)
 	if err != nil {
 		return err
