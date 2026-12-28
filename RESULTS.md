@@ -225,6 +225,8 @@ Details in `TEAM-REPORT.md` section 5.11. Raw results: `results-build/`; script:
 - Calls from one connection run in order, so a slow method delays that connection's next
   message; a slow method also holds the single writer for everyone.
 - The slow-connection limit counts queued frames only (default 1,024).
+- Sign-up and profile changes have no method, and the REST record API they used is closed.
+- A crash in the engine's loop no longer stops the server, but makes every client reload.
 - Baselines were not re-run on the final build's day; the prototype rows were.
 - One machine, load generator co-located, 2–5 repetitions per cell.
 

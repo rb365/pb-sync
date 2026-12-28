@@ -123,8 +123,8 @@ Presence was added on 27 December with tests but no benchmark. Known gaps:
   flush.
 - **State only, no broadcasts.** A stream of events that is not state, such as cursor
   positions, would need a separate message type.
-- **Access is re-checked only when the user's roles change**, not when other data the
-  presence function read changes. Queries behave the same way.
+- **Access is re-checked when the user's roles change or a value read with
+  `QueryCtx.Field` changes** (since 28 December), not for data read any other way.
 - **The client keeps showing the old member list while disconnected**, until the snapshot
   that follows the re-join replaces it.
 
@@ -141,6 +141,30 @@ The engine closes PocketBase's REST record API (28 December), so signing up and 
 one's own profile no longer work over REST unless the auth collection is listed in
 `Options.OpenREST`. A framework needs these out of the box: built-in methods for sign-up
 and profile changes, and a built-in current-user query. The demo has no sign-up at all.
+
+### 12. Left open by the review fixes (28 December)
+
+- **Token renewal is the app's job.** The client has `setToken`, but nothing calls
+  PocketBase's refresh for it, and the demo does not renew at all. The client bindings
+  should refresh before expiry.
+- **A call that is unanswered when the socket ends with an `auth` error stays pending**
+  in the client; its promise never settles.
+- **Changing an auth collection's token secret** invalidates every token without
+  changing a user row, so open sockets stay until their tokens expire.
+- **A repeatable engine crash loops.** If one subscription crashes engine code (not user
+  code) every time, each attempt resets the loop for everyone. There is a 100 ms pause
+  and no quarantine of the offending query.
+- **Error text from queries and methods reaches the client as written.** Only panic text
+  is hidden. Decide which errors are safe to show.
+- **Possible hang at shutdown:** a call queued for the group writer just as it stops can
+  wait forever. Not seen in tests.
+- **Origins are matched exactly,** so PocketBase patterns such as `https://*.example.com`
+  match nothing on the socket.
+- **Tracked lookups remember up to 10,000 changed values for resume.** Past that, a
+  reconnecting client that uses a lookup reloads instead of resuming.
+- **Not tested directly:** a panic in the heartbeat timer, in pruning, at connection
+  start, or in the group writer outside a transaction. They use the same guard as the
+  tested paths.
 
 ## Features to build with the client bindings
 

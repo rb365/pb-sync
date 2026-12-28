@@ -76,6 +76,29 @@ outside their transaction.
   collection in `Options.OpenREST`, whose rules are then yours to get right.
 - **The dashboard** keeps full access, and what is changed there reaches subscribers
   like any other write.
+- **A value that decides about access** is read with `c.Field(collection, id, field)` or
+  `c.FieldStr(...)`. The query or presence function runs again when that value changes,
+  as it does when the user's roles change. `c.QueryRow` is not tracked.
+- **A socket ends with its login:** when the token expires, when the user's password or
+  token key changes, and when the user is deleted. The client gets an `auth` error and
+  stops. To stay connected, refresh the token over REST before it expires and pass it to
+  `client.setToken(token)`.
+- **Browser origins:** `Options.Origins` lists the other sites whose pages may open the
+  socket (exact match). The server's own pages always may. The demo server takes the
+  list from PocketBase's `serve --origins`.
+- **Only users of ordinary auth collections can connect.** Superuser tokens are refused.
+
+## Crashes
+
+A panic never ends the server process. It is logged with its stack and counted in
+`Stats.Panics`; clients see only `internal error`.
+
+- **In a query, a presence function or a method:** that subscription, join or call ends
+  with an error. A method's transaction is rolled back.
+- **In the engine's own loop:** the loop resets as it would after a restart. Every client
+  is disconnected, reconnects and loads its subscriptions again.
+- **`serve --verify`** in the demo server still stops the process, because that flag
+  exists to catch engine bugs.
 
 ## Presence
 

@@ -605,7 +605,7 @@ the first against a local server.
 The cause of the first finding was ours: the demo server applied the PocketBase
 baseline's API rules even with the sync engine on.
 
-What the fixes cost in speed is in section 5.13. What they leave open:
+What they leave open:
 
 - **Sign-up and profile changes** no longer work over REST and are not built as methods.
 - **Changing an auth collection's token secret** invalidates every token but changes no
@@ -613,7 +613,7 @@ What the fixes cost in speed is in section 5.13. What they leave open:
 - **An engine bug that crashes the loop every time** a certain client subscribes would
   reset everyone repeatedly; there is a short pause but no quarantine.
 - **The demo does not renew tokens,** so a user returns to the login form when the token
-  expires (PocketBase's default is 7 days).
+  expires (PocketBase's default is 5 days).
 - **Error text from queries and methods** still reaches the client as written; only
   crash messages are hidden.
 
