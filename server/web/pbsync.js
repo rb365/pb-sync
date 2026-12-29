@@ -8,7 +8,9 @@
 //
 // One store per query. The server sends row-level changes; the nested result
 // is rebuilt locally: Many children as arrays sorted by (order field, id),
-// One children as an object or null.
+// One children as an object or null. The result is frozen and shares structure
+// with the one before it: a row is the same object until it or something
+// beneath it changes, an array the same until its elements or their order do.
 
 export function connect(opts) {
   return new Client(opts);
@@ -30,17 +32,32 @@ export class Client {
     this.user = null;
     this.build = null;
     this.status = "connecting";
+    this.error = null; // {code, message} of the auth error that stopped the client
+    this.watchers = new Set(); // watchStatus functions
     this.nextSub = 1;
     this.nextRoom = 1;
     this.attempt = 0;
     this.closed = false;
+    this.stopped = null; // why calls are refused once closed: {code, message}
     this.ws = null;
     this.open();
   }
 
   setStatus(status, info = {}) {
     this.status = status;
-    this.onStatus(status, info);
+    this.report(info);
+  }
+
+  report(info) {
+    this.onStatus(this.status, info);
+    for (const fn of [...this.watchers]) fn(this.status, info);
+  }
+
+  // watchStatus adds a function that is called like onStatus. Returns the
+  // function that removes it.
+  watchStatus(fn) {
+    this.watchers.add(fn);
+    return () => this.watchers.delete(fn);
   }
 
   open() {
@@ -49,7 +66,7 @@ export class Client {
     this.ws = ws;
     this.ready = false;
     ws.onopen = () => this.sendAuth();
-    ws.onmessage = (ev) => this.receive(JSON.parse(ev.data));
+    ws.onmessage = (ev) => this.closed || this.receive(JSON.parse(ev.data));
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.ws = null;
@@ -103,11 +120,10 @@ export class Client {
         break;
       case "err":
         if (m.code === "auth") {
-          this.closed = true;
-          this.setStatus("error", { code: m.code, message: m.message });
-          this.ws && this.ws.close();
+          this.error = { code: m.code, message: m.message };
+          this.stop("error", this.error, this.error);
         } else {
-          this.onStatus(this.status, { error: m });
+          this.report({ error: m });
         }
         break;
     }
@@ -130,31 +146,41 @@ export class Client {
         // refused or revoked: the query ends and its data is cleared
         s.levels = null;
         s.shape = null;
+        s.data = null;
         s.error = e.error;
         s.ready = false;
         s.ended = true;
         this.subs.delete(e.id);
         continue;
       }
+      // entries this frame removes: a row that comes back keeps its object
+      let gone = null;
       if (e.reset) {
+        if (JSON.stringify(s.shape) === JSON.stringify(e.shape)) gone = s.levels;
         s.shape = e.shape;
         s.levels = e.shape.map(() => new Map());
       }
       if (!s.levels) continue;
-      for (const c of e.ch) applyChange(s.levels, c);
+      gone ??= s.levels.map(() => new Map());
+      for (const c of e.ch) applyChange(s.levels, gone, c);
       s.ready = true;
       s.error = null;
     }
     this.seq = f.seq;
-    for (const s of touched) s.notify();
+    for (const s of touched) {
+      try {
+        s.notify();
+      } catch (e) {
+        // the app's error, reported as uncaught; the rest of the frame still counts
+        queueMicrotask(() => { throw e; });
+      }
+    }
     for (const a of f.acks || []) {
       const c = this.calls.get(a.id);
       if (!c) continue;
       this.calls.delete(a.id);
       if (a.error) {
-        const err = new Error(a.error.message);
-        err.code = a.error.code;
-        c.reject(err);
+        c.reject(callError(a.error));
       } else {
         c.resolve(a.result);
       }
@@ -162,12 +188,16 @@ export class Client {
   }
 
   // subscribe starts a named query; onChange({data, error, ready}) runs after
-  // every frame that touched it. Returns the unsubscribe function.
+  // every frame that touched it. data is frozen: copy an array before sorting
+  // it. Returns the unsubscribe function.
   subscribe(name, args, onChange) {
     const id = "s" + this.nextSub++;
     const s = {
-      name, args: args || {}, levels: null, shape: null, ready: false, error: null, ended: false,
-      notify: () => onChange({ data: s.levels ? build(s.shape, s.levels) : null, error: s.error, ready: s.ready }),
+      name, args: args || {}, levels: null, shape: null, data: null, ready: false, error: null, ended: false,
+      notify: () => {
+        if (s.levels) s.data = build(s.shape, s.levels, s.data);
+        onChange({ data: s.data, error: s.error, ready: s.ready });
+      },
     };
     this.subs.set(id, s);
     this.sendSub(id, s);
@@ -182,7 +212,10 @@ export class Client {
   // call runs a method. The promise resolves after the frame carrying the
   // acknowledgement (and the call's effects) has been applied. Unacknowledged
   // calls are resent with the same id after a reconnect; the server runs each id once.
+  // It rejects with the method's error, or when the client stops (code "closed"
+  // or "auth") before the answer: whether the method ran is then unknown.
   call(name, args) {
+    if (this.stopped) return Promise.reject(callError(this.stopped));
     const id = uuid();
     return new Promise((resolve, reject) => {
       this.calls.set(id, { name, args: args || {}, resolve, reject });
@@ -252,62 +285,107 @@ export class Client {
   }
 
   close() {
+    this.stop("closed", { code: "closed", message: "the client is closed" });
+  }
+
+  // stop ends the connection for good and settles what still waits for an answer.
+  stop(status, error, info) {
     this.closed = true;
+    this.ready = false;
+    this.stopped = error;
     clearTimeout(this.timer);
     if (this.ws) this.ws.close();
-    this.setStatus("closed");
+    const calls = [...this.calls.values()];
+    this.calls.clear();
+    for (const c of calls) c.reject(callError(error));
+    this.setStatus(status, info);
   }
 }
 
-function applyChange(levels, c) {
+function callError({ code, message }) {
+  return Object.assign(new Error(message), { code });
+}
+
+// An entry is {parent, row, from, out}: row holds the fields as the server sent
+// them, out the object given to subscribers, built when row was from.
+function applyChange(levels, gone, c) {
   const store = levels[c[1]];
+  const id = c[2];
   switch (c[0]) {
-    case "a":
-      store.set(c[2], { parent: c[3], row: { id: c[2], ...c[4] } });
+    case "a": {
+      const e = store.get(id) || gone[c[1]].get(id);
+      store.set(id, { ...e, parent: c[3], row: keepRow(e, { id, ...c[4] }) });
       break;
+    }
     case "c": {
-      const e = store.get(c[2]);
-      if (e) e.row = { id: c[2], ...c[3] };
+      const e = store.get(id);
+      if (e) e.row = keepRow(e, { id, ...c[3] });
       break;
     }
     case "d":
-      store.delete(c[2]);
+      if (store.has(id)) gone[c[1]].set(id, store.get(id));
+      store.delete(id);
       break;
   }
 }
 
-// build rebuilds the nested result from the per-level stores.
-export function build(shape, levels) {
+// keepRow returns the entry's present row if the new one has the same values.
+function keepRow(e, row) {
+  if (!e) return row;
+  const keys = Object.keys(row);
+  const same = keys.length === Object.keys(e.row).length &&
+    keys.every((k) => row[k] === e.row[k] || JSON.stringify(row[k]) === JSON.stringify(e.row[k]));
+  return same ? e.row : row;
+}
+
+// build makes the nested result from the per-level stores. It keeps every object
+// and array of the previous result (the entries' out, and prev) that still holds.
+function build(shape, levels, prev) {
   const children = shape.map(() => []);
   shape.forEach((l, i) => {
     if (i > 0) children[l.parent].push(i);
   });
-  // Many levels: group rows by parent, sorted
+  const sorted = (i, entries) => {
+    const cmp = comparator(shape[i]);
+    return entries.sort((a, b) => cmp(a.row, b.row));
+  };
+  // Many levels: group entries by parent, sorted
   const groups = shape.map((l, i) => {
     if (l.kind !== "many") return null;
     const g = new Map();
     for (const e of levels[i].values()) {
       if (!g.has(e.parent)) g.set(e.parent, []);
-      g.get(e.parent).push(e.row);
+      g.get(e.parent).push(e);
     }
-    for (const rows of g.values()) rows.sort(comparator(l));
+    for (const entries of g.values()) sorted(i, entries);
     return g;
   });
-  const node = (i, r) => {
-    const out = { ...r };
+  const node = (i, e) => {
+    let same = e.from === e.row;
+    const nested = {};
     for (const ci of children[i]) {
-      const c = shape[ci];
-      if (c.kind === "many") {
-        out[c.name] = (groups[ci].get(r.id) || []).map((x) => node(ci, x));
+      const { kind, name, via } = shape[ci];
+      const before = e.out?.[name];
+      if (kind === "many") {
+        nested[name] = list(ci, groups[ci].get(e.row.id) || [], before);
       } else {
-        const t = levels[ci].get(r[c.via]);
-        out[c.name] = t ? node(ci, t.row) : null;
+        const t = levels[ci].get(e.row[via]);
+        nested[name] = t ? node(ci, t) : null;
       }
+      if (nested[name] !== before) same = false;
     }
-    return out;
+    if (!same) {
+      e.out = Object.freeze({ ...e.row, ...nested });
+      e.from = e.row;
+    }
+    return e.out;
   };
-  const roots = [...levels[0].values()].map((e) => e.row).sort(comparator(shape[0]));
-  return roots.map((r) => node(0, r));
+  const list = (i, entries, before) => {
+    const rows = entries.map((e) => node(i, e));
+    const same = before?.length === rows.length && rows.every((r, k) => r === before[k]);
+    return same ? before : Object.freeze(rows);
+  };
+  return list(0, sorted(0, [...levels[0].values()]), prev);
 }
 
 // Ordering matches the server: (order field, id), both in the level's

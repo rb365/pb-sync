@@ -1,0 +1,6 @@
+{
+  "name": "pbsync-test-react18",
+  "private": true,
+  "description": "React 18 for running the hook tests against it (see use.mjs)",
+  "dependencies": { "react": "^18.3.1", "react-dom": "^18.3.1" }
+}

@@ -13,6 +13,8 @@
 /baselines/meteor-build/
 node_modules/
 .meteor/local/
+# build output of the React example
+/examples/*/dist/
 # run-time data and profiles
 pb_data/
 *.prof

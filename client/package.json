@@ -1,0 +1,54 @@
+{
+  "name": "pbsync",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed client, React hooks and login helper for pbsync",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./pbsync.d.ts",
+      "default": "./pbsync.js"
+    },
+    "./react": {
+      "types": "./react.d.ts",
+      "default": "./react.js"
+    },
+    "./auth": {
+      "types": "./auth.d.ts",
+      "default": "./auth.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "pbsync.js",
+    "pbsync.d.ts",
+    "react.js",
+    "react.d.ts",
+    "auth.js",
+    "auth.d.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "npm run test:client && npm run test:types && npm run test:react && npm run test:react18",
+    "test:client": "node --test test/*.test.mjs",
+    "test:types": "tsc -p test/types",
+    "test:react": "node --test test/react/*.test.mjs",
+    "test:react18": "npm ci --prefix test/react18 --no-audit --no-fund && node --import ./test/react18/use.mjs --test test/react/*.test.mjs"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "jsdom": "^31.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^6.0.2"
+  }
+}
