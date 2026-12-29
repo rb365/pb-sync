@@ -12,6 +12,8 @@
 # recovery, session checks, tracked lookups) with the build after them: one workspace per
 # user, the shared workspace (where every client also subscribes to a conversation, whose
 # query uses a tracked lookup), and 10,000 connections. Results: results-fixes/
+# The same comparison serves any later before/after pair: set BEFORE_C, AFTER_C, BEFORE_GO,
+# AFTER_GO (binaries in bench/bin) and OUTDIR (a folder under the repository root).
 #
 # The binaries in bench/bin:
 #   pbsync-server, pbsync-server-mattn       commit 3295867: go build / go build -tags mattn
@@ -43,10 +45,12 @@ run() { # bin label flags scenario rep extra...
   echo "rep $rep $sc $label exit=$? | $(grep -E 'latency ms|headline|server cpu' "$WORK/last-build.log" | tr '\n' ' ' | tr -s ' ' | cut -c1-260)"
 }
 if [ "${PART:-all}" = fixes ]; then
-  OUT="$ROOT/results-fixes"; mkdir -p "$OUT"
+  OUT="$ROOT/${OUTDIR:-results-fixes}"; mkdir -p "$OUT"
+  BC="${BEFORE_C:-pbsync-server-cstatic}"; AC="${AFTER_C:-pbsync-server-cfix}"
+  BG="${BEFORE_GO:-pbsync-server-gostatic}"; AG="${AFTER_GO:-pbsync-server-gofix}"
   ISO="$L"; BIG="-workspaces 2000 -agents 10000 -conversations 10 -messages 10 -fast-login -login-parallel 32 -phase-timeout 1200"
   for rep in ${REPS:-1 2 3}; do
-    for d in "pbsync-server-cstatic|c-before" "pbsync-server-cfix|c-after"; do
+    for d in "$BC|c-before" "$AC|c-after"; do
       bin="${d%%|*}"; name="${d#*|}"
       L="$ISO"; N=500
       run "$bin" "$name" "" s4 "$rep" -connect-parallel 1 -k 32 -x 20000
@@ -57,14 +61,14 @@ if [ "${PART:-all}" = fixes ]; then
       run "$bin" "$name" "" s4 "$rep" -connect-parallel 1
       run "$bin" "$name" "" s2 "$rep"
     done
-    for d in "pbsync-server-gostatic|go-before" "pbsync-server-gofix|go-after"; do
+    for d in "$BG|go-before" "$AG|go-after"; do
       bin="${d%%|*}"; name="${d#*|}"
       L="$ISO"; N=500
       run "$bin" "$name-gc" "$GC" s4 "$rep" -connect-parallel 1 -k 32 -x 20000
     done
   done
-  for rep in 1 2; do
-    for d in "pbsync-server-cstatic|c-before" "pbsync-server-cfix|c-after"; do
+  for rep in ${BIGREPS:-1 2}; do
+    for d in "$BC|c-before" "$AC|c-after"; do
       bin="${d%%|*}"; name="${d#*|}"
       L="$BIG"; N=10000
       run "$bin" "$name" "" s1 "$rep" -rate 200 -duration 15 -s1-writers 32 -connect-parallel 16
