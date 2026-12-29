@@ -277,7 +277,8 @@ test("logins end: expiry, a new token key, a deleted user", async () => {
     expect((await r.next((m) => m.t === "err")).message).toBe("the token is no longer valid");
     await until("closed", () => r.closed);
   }
-  for (const token of [old, "x", null, old + "x", s.token(1).replace(/\.[^.]*$/, ".AAAA")]) {
+  // s.token(1, -60): a token that had expired before it was sent gets no hello at all
+  for (const token of [old, "x", null, old + "x", s.token(1).replace(/\.[^.]*$/, ".AAAA"), s.token(1, -60)]) {
     const r = new Raw(s.url);
     await r.opened;
     r.send({ t: "auth", token });
@@ -319,6 +320,7 @@ test("login, refresh, and a new password", async () => {
   expect((await post("auth-refresh", {}, ok.body.token)).body.record.id).toBe(uid(2));
   expect((await post("auth-refresh", {}, "Bearer " + ok.body.token)).status).toBe(200);
   expect((await post("auth-refresh", {}, ok.body.token.slice(0, -4) + "AAAA")).status).toBe(401);
+  expect((await post("auth-refresh", {}, s.token(2, -60))).status).toBe(401); // an expired token is not exchanged for a new one
 
   const r = await s.raw(2);
   r.send({ t: "call", id: "p", m: "t.password", args: { p: other } });
@@ -553,7 +555,10 @@ test("a socket thread that ends is replaced, and its clients come back", async (
     await until("another thread", () => s.threads[0] !== first);
   });
   for (let i = 0; i < 5; i++) await cs[i]!.call("messages.send", { conversation: cid(1), text: "after " + i });
-  await until("all see it", () => ws.every((w) => JSON.stringify(w.state.data).includes("after 4")), 10_000);
+  // Not "after 4": two messages of one millisecond are in the order of their ids.
+  const newest = JSON.stringify(s.db.get("SELECT text FROM messages WHERE conversation = ? ORDER BY created DESC, id DESC LIMIT 1", cid(1))!.text);
+  expect(newest).toContain("after ");
+  await until("all see it", () => ws.every((w) => JSON.stringify(w.state.data).includes(newest)), 10_000);
   expect(s.engine.conns.size).toBe(12);
 }, 20_000);
 
