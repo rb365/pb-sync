@@ -53,6 +53,8 @@ export const errMessage = (code: string, message: string) => js({ t: "err", code
 
 /** Most values whose last change is remembered for resume; then older clients get a reset. */
 const MAX_CHANGED = 10_000;
+/** Sends a socket thread may be behind: about 5 ms of its work. */
+const MAX_BACKLOG = 1000;
 
 export class Engine {
   readonly timing: Timing | null;
@@ -60,6 +62,7 @@ export class Engine {
   panics = 0;
   /** The log position the loop has processed. */
   pos = 0;
+  onPosition: ((pos: number) => void) | null = null;
   conns = new Map<number, Conn>();
   subs = new Map<string, Subscription>();
   index = new RoutingIndex();
@@ -74,6 +77,9 @@ export class Engine {
   private requests: Request[] = [];
   private acks: PendingAck[] = [];
   private scheduled = false;
+  private later: Timer | null = null;
+  /** Where connections come from. */
+  readonly ports = new Set<Port>();
   private out: Conn[] = []; // connections with a frame in this iteration
   private iter = 0;
   private idle = new Set<Subscription>();
@@ -156,6 +162,7 @@ export class Engine {
   open(login: Login, port: Port, sock: unknown): Conn {
     const c = new Conn(this.nextConn++, login, port, sock);
     this.conns.set(c.id, c);
+    this.ports.add(port);
     if (this.authSeq > login.pos) this.checkLogin(c, login); // the user's record may have changed since it was read
     return c;
   }
@@ -380,6 +387,17 @@ export class Engine {
 
   private runIteration() {
     if (this.stopped) return;
+    // While a socket thread has work for some milliseconds, more frames would only
+    // queue up for it. One that covers more writes, a little later, is cheaper.
+    for (const p of this.ports) {
+      if (p.backlog() > MAX_BACKLOG) {
+        this.later ??= setTimeout(() => {
+          this.later = null;
+          this.runIteration();
+        }, 1);
+        return;
+      }
+    }
     if (this.guard("the sync loop", () => this.iterate())) return;
     this.guard("the reset of the sync loop", () => this.resetLoop());
   }
@@ -450,6 +468,7 @@ export class Engine {
     for (const a of this.acks) if (!a.c.closed) this.frameOf(a.c).acks.push(a.ack);
     this.acks = [];
     if (tm) t3 = performance.now();
+    this.onPosition?.(pos);
     this.sendFrames(pos);
     if (tm) {
       tm.iterations++;

@@ -1,12 +1,14 @@
-// Puts the pieces together: database, engine and gateway on one thread.
+// Puts the pieces together: database, engine and gateway, on one thread or several.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { AppDef } from "./app";
 import { Accounts, loadSecret } from "./auth";
 import type { Conn, Port } from "./conn";
+import { startCheckpoints } from "./checkpoint";
 import { createTables, Db, installTriggers } from "./db";
 import { Engine, type EngineOptions } from "./engine";
 import { startGateway, type GatewayOptions, type Hub, type Socket } from "./gateway";
+import { startWorkers } from "./workers";
 
 export interface ServerOptions {
   dir: string;
@@ -19,6 +21,8 @@ export interface ServerOptions {
   idleTimeout?: number;
   /** Threads for the sockets; 0: everything on this one. */
   workers?: number;
+  /** WAL checkpoints on their own thread. */
+  checkpointThread?: boolean;
   engine?: Partial<EngineOptions>;
 }
 
@@ -28,6 +32,8 @@ export interface RunningServer {
   /** The write connection, for tests and scripts; the loop sees what is written after at most EngineOptions.poll. */
   db: Db;
   accounts: Accounts;
+  /** The socket threads. */
+  threads: Worker[];
   stop(): Promise<void>;
 }
 
@@ -52,6 +58,7 @@ const localPort: Port = {
     else ws.close();
   },
   flush() {},
+  backlog: () => 0,
 };
 
 function localHub(engine: Engine): Hub {
@@ -70,18 +77,25 @@ export async function startServer(app: AppDef, opts: ServerOptions): Promise<Run
   installTriggers(db, app.collections);
   const file = join(opts.dir, "data.db");
   const read = new Db(file, true);
-  const accounts = new Accounts(read, app.collections, loadSecret(opts.dir));
+  const secret = loadSecret(opts.dir);
+  const accounts = new Accounts(read, app.collections, secret);
   const engine = new Engine(app, db, read, accounts, opts.engine);
   engine.start();
-  const server = startGateway(accounts, localHub(engine), {
+  const gateway: GatewayOptions = {
     hostname: opts.hostname ?? "127.0.0.1", port: opts.port ?? 0, reusePort: false, build: opts.build ?? String(Date.now()),
     origins: opts.origins ?? [], files: opts.files ?? {}, idleTimeout: opts.idleTimeout ?? 45,
-  });
+  };
+  const threads = opts.workers ? await startWorkers(opts.workers, app, opts.dir, secret, engine, gateway) : null;
+  const stopCheckpoints = opts.checkpointThread ? startCheckpoints(db, file) : null;
+  if (threads) engine.onPosition = threads.position;
+  const server = threads ? null : startGateway(accounts, localHub(engine), gateway);
   return {
-    port: server.port!, engine, db, accounts,
+    port: threads?.port ?? server!.port!, threads: threads?.threads ?? [], engine, db, accounts,
     async stop() {
       engine.stop();
-      await server.stop(true);
+      threads?.stop();
+      stopCheckpoints?.();
+      await server?.stop(true);
       if (engine.timing) console.log("pbsync timing:", engine.timing.report());
       read.close();
       db.close();

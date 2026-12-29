@@ -21,7 +21,8 @@ export async function until(what: string, fn: () => unknown, ms = 5000) {
 }
 
 const cleanups: (() => unknown)[] = [];
-afterEach(async () => {
+/** To be called by every test file: a hook made here would belong to the first file only. */
+export const cleanUpAfterEach = () => afterEach(async () => {
   for (const fn of cleanups.splice(0).reverse()) await fn();
 });
 
@@ -40,7 +41,7 @@ export const WORKERS = Number(process.env.PBSYNC_WORKERS ?? 0);
 /** A server in this process with the demo's data, and queries and methods of the test. */
 export async function start(extra: Partial<Pick<AppDef, "queries" | "methods" | "presence">> = {}, opts: Partial<ServerOptions> = {},
   size: [agents: number, convs: number, msgs: number] = [5, 4, 3]): Promise<TestServer> {
-  const dir = opts.dir ?? mkdtempSync(join(tmpdir(), "pbsync-bun-"));
+  const dir = opts.dir ?? mkdtempSync(join(process.env.PBSYNC_TMP ?? tmpdir(), "pbsync-bun-"));
   if (!opts.dir) {
     seed(dir, ...size);
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));

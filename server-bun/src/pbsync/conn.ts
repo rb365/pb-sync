@@ -12,6 +12,8 @@ export interface Port {
   close(c: Conn, now: boolean): void;
   /** The engine has sent all it has for now. */
   flush(): void;
+  /** Sends handed to another thread that it has not done yet. */
+  backlog(): number;
 }
 
 /** One client subscription. */

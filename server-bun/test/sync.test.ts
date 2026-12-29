@@ -1,8 +1,13 @@
 import { expect, test } from "bun:test";
+import { statSync } from "node:fs";
+import { join } from "node:path";
 import { conversations, messages, roles, users } from "../src/demo/app";
 import { badRequest, forbidden, from, method, notFound, presence, query, t, type MethodCtx } from "../src/pbsync";
+import { Db } from "../src/pbsync/db";
 import { PRESENCE } from "../src/pbsync/presence";
-import { cid, quiet, Raw, sleep, start, uid, until, watch, WS1 } from "./helpers";
+import { cid, cleanUpAfterEach, quiet, Raw, sleep, start, uid, until, watch, WS1 } from "./helpers";
+
+cleanUpAfterEach();
 
 const count = (s: { db: any }, table: string, where = "1") => s.db.rows(`SELECT count(*) FROM ${table} WHERE ${where}`)[0][0] as number;
 const sendCall = (r: Raw, id: string, text: string, conversation = cid(1)) =>
@@ -536,3 +541,39 @@ test("the demo's methods", async () => {
   expect(await c.call("roles.revoke", role)).toEqual({ removed: 1 });
   expect(count(s, roles.name, `user = '${uid(5)}' AND role = 'customer'`)).toBe(0);
 });
+
+test("a socket thread that ends is replaced, and its clients come back", async () => {
+  const s = await start({}, { workers: 2 });
+  const cs = Array.from({ length: 12 }, (_, i) => s.client(1 + (i % 5)));
+  const ws = cs.map((c) => watch(c, "inbox", { workspace: WS1 }));
+  await until("ready", () => ws.every((w) => w.state.ready));
+  await quiet(async () => {
+    const first = s.threads[0]!;
+    first.terminate();
+    await until("another thread", () => s.threads[0] !== first);
+  });
+  for (let i = 0; i < 5; i++) await cs[i]!.call("messages.send", { conversation: cid(1), text: "after " + i });
+  await until("all see it", () => ws.every((w) => JSON.stringify(w.state.data).includes("after 4")), 10_000);
+  expect(s.engine.conns.size).toBe(12);
+}, 20_000);
+
+test("checkpoints on their own thread: the log stays short, and everything is written", async () => {
+  const s = await start({}, { checkpointThread: true, engine: { groupCommit: 32 } });
+  const wal = join(s.dir, "data.db-wal");
+  const c = s.client(1);
+  await c.call("t.noop");
+  let largest = 0;
+  const text = "x".repeat(4500);
+  for (let i = 0; i < 260; i++) { // about 200 MB of log if it were never started again
+    await Promise.all(Array.from({ length: 64 }, () => c.call("messages.send", { conversation: cid(1), text })));
+    largest = Math.max(largest, statSync(wal).size);
+  }
+  expect(largest).toBeGreaterThan(50e6);
+  expect(largest).toBeLessThan(150e6);
+  c.close();
+  await s.stop();
+  const db = new Db(join(s.dir, "data.db"), false);
+  expect(count({ db }, "messages", `text = '${text}'`)).toBe(260 * 64);
+  expect(db.rows("PRAGMA integrity_check")[0]![0]).toBe("ok");
+  db.close();
+}, 60_000);

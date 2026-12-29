@@ -7,7 +7,9 @@ import { AppError, forbidden, from, notFound, query, t, type QueryCtx } from "..
 import { QueryCtx as Ctx } from "../src/pbsync/context";
 import type { Node } from "../src/pbsync/query";
 import { cmpText } from "../src/pbsync/subscription";
-import { cid, start, uid, until, watch, WS1, WS2, type TestServer } from "./helpers";
+import { cid, cleanUpAfterEach, start, uid, until, watch, WS1, WS2, type TestServer } from "./helpers";
+
+cleanUpAfterEach();
 
 const agent = (c: QueryCtx, ws: string) => {
   if (!c.hasRole(ws, "agent", "admin")) throw forbidden("not an agent");

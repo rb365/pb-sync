@@ -140,6 +140,7 @@ export class Presence {
         }
       });
       if (!ok) m.c.port.close(m.c, true); // it must not keep access that was not confirmed
+      m.c.port.flush();
     }
   }
 
