@@ -207,6 +207,61 @@ Developer workflow:
 - **Sign-up, profile changes and a current-user query** are still missing (item 11); the
   login helper returns the user record from login and renewal only.
 
+### 14. Left open by the Bun server (29 December)
+
+`server-bun/` is a second implementation of the server, in TypeScript for Bun (section 5.15
+of `TEAM-REPORT.md`). It is an experiment; these are the things to settle before it could
+be more than that.
+
+Architecture:
+
+- **One thread runs everything.** A slow method or query function stops every write and
+  every delivery, for all users, until it returns. The Go server would lose its writer or
+  its sync loop, but not its sockets and logins. Not measured. The split into short
+  mutations and long actions, and a time budget per method, matter more here than in Go.
+  Setting a password hashes on the engine's thread (about 50 ms, an estimate).
+- **Socket threads (`--workers`) brought nothing on the test machine,** where the load
+  generator takes the spare cores. Measure with the clients on another machine before
+  judging them. `--workers` together with `--checkpoint-thread` has a 2-round pilot only.
+- **The checkpoint thread is off by default.** It raised burst writes by about 40%, and the
+  log may grow to about 70 MB under load instead of 4 MB. It has run in benchmarks and
+  one test, not for long.
+
+What PocketBase gave us and this server does not have:
+
+- **Schema changes.** Tables are created when missing and never altered.
+- The admin dashboard, the REST record API and its rules, OAuth, one-time passwords,
+  email (verification, password reset), files, backups, scheduled jobs, settings, logs,
+  rate limits, TLS, record hooks, cascading deletes.
+- The Go server's `--mode=rerun`, and a types generator for clients outside the repository.
+
+Smaller things:
+
+- **Record ids come from `Math.random`.** PocketBase uses a secure source. Ids are not
+  secrets in our model, but this should change before real use.
+- **Rows written in the same millisecond sort by id,** which is random. Two calls sent one
+  after the other by one client landed in one millisecond in a test, and the second sorted
+  first. The Go server has the same rule and is slow enough that it shows less. A fix for
+  both: order by the change log's sequence, or keep `created` strictly increasing.
+- **`inbox`'s `status` argument** is `"open" | "closed"` here and any string in the
+  Go-generated types; at run time this server refuses `""`, which the Go server accepts.
+- **A client that imports the server's `Schema` type** makes its compiler read the
+  server's sources, so it needs `@types/bun`.
+- **The executable is 104 MB,** because it contains Bun; the Go server is 24 MB.
+- **Not measured:** memory over a long run, recovery after power loss, and anything with
+  the clients on another machine.
+
+Suggested by the comparison, for the Go server:
+
+- **A thin write path.** Go with `--raw-send --prepare` and group commit came within about
+  25% of Bun's burst rate, so much of the Go server's cost per write is PocketBase's
+  record layer and what surrounds SQLite, not SQLite and not the language. Item 2 above
+  (reads off the writer) and a raw insert for hot methods are the cheaper way to most of
+  this gain, if we stay on Go.
+- **Savepoints in group commit.** The Bun server gives every call in a batch its own
+  savepoint, so a failing call takes back only its own writes and no method runs twice.
+  The Go server reruns the batch, which is why its methods must tolerate running twice.
+
 ## Features to build with the client bindings
 
 ### Pending rows by client-chosen id

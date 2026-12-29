@@ -7,7 +7,8 @@ Updated on 27 December 2026 with the build fixes (section 5.10), a check of the 
 `BACKLOG.md`. Updated on 28 December with a teammate's independent review, the fixes
 that followed (section 5.12) and their cost in speed (section 5.13). Updated on
 29 December with the typed API, the generated TypeScript types and the React hooks
-(section 5.14). The benchmark sections otherwise describe the code as it was on
+(section 5.14), and with a second implementation of the server in TypeScript for Bun
+(section 5.15). The benchmark sections otherwise describe the code as it was on
 1 December.
 
 ## 1. Summary
@@ -30,6 +31,7 @@ machine:
 | Against PocketBase realtime | 5 to 11 times lower latency, 10 to 20 times higher write throughput in our test app. |
 | Against Meteor (flat publications) | 3 to 4 times lower latency, 5 to 10 times higher throughput, a fifth of the memory or less. |
 | Is SQLite the bottleneck? | No. Our own code holding the single writer was. |
+| Would the design work on Bun and TypeScript? | Yes, as an experiment (section 5.15). A thin Bun server passed the same client tests and did 2 to 3 times the writes on a third to a fifth of the CPU, without PocketBase's features and on one thread. |
 | Should we move to Turso? | Not now. Its single-writer mode is 10–20% faster than pure-Go SQLite, but the C SQLite driver is 28–40% faster, and Turso's concurrent mode breaks our change log. |
 
 The two comparison rows give the range over our runs and a teammate's independent re-run
@@ -737,6 +739,183 @@ completed with no failed call and no missing or misdirected delivery.
 What is left open is listed in `BACKLOG.md` item 13. Raw results: `results-typed/`;
 script: `bench/build_run_matrix.sh` with `PART=fixes` and the variables named at its top.
 
+### 5.15 The same server in TypeScript on Bun (29 December)
+
+A second implementation of the server, written to answer two questions: how well would
+this design do on Bun, and can Bun put several cores to work for it. It is an experiment.
+The decisions in section 1 are unchanged.
+
+**What was built** (`server-bun/`, about 3,600 lines of TypeScript, no run-time
+dependencies)
+
+- **A drop-in for the Go server.** The same command line, login endpoints, tables and
+  `/sync` protocol, so the JavaScript client, the React hooks, their tests, both browser
+  tests and the load harness run against it unchanged.
+- **The PocketBase parts we use, written again.** Collections defined in code that create
+  their tables. A users collection with bcrypt passwords and HS256 tokens, bound to a key
+  per user, valid 5 days, with refresh. SQLite in WAL mode with PocketBase's connection
+  settings, one write connection and one read connection.
+- **The engine, ported from `server/sync`.** Shared subscriptions, row-level deltas from
+  the trigger log, the routing index, nested trees, exactly-once methods, live role
+  changes, resume, group commit, presence, heartbeat, session end, crash containment,
+  tracked lookups, the origin check and `--verify`.
+- **A TypeScript API in Meteor's spirit.** Validators are also the static types. A method
+  is a plain synchronous function inside one transaction; an `async` method does not
+  compile. The client imports the server's `Schema` type, so there is no generator.
+
+Not included: the admin dashboard, the REST record API, OAuth, email flows, file storage,
+backups, changes to existing tables, record hooks and `--mode=rerun`.
+
+One thing it does better than the Go server: in a group-commit batch every call runs in
+its own savepoint, so a failing call takes back only its own writes and no method runs
+twice.
+
+```ts
+const send = method({ conversation: t.string(), text: t.string() }, (ctx, a) => {
+  const conv = ctx.get(conversations, a.conversation);
+  if (!conv) throw notFound("conversation");
+  if (!ctx.hasRole(conv.workspace, "agent")) throw forbidden("not an agent of this workspace");
+  return { id: ctx.insert(messages, { conversation: conv.id, author: ctx.user, text: a.text }) };
+});
+export type Schema = SchemaOf<typeof app>;   // the client: createHooks<Schema>()
+```
+
+**Checks, run against the Bun executable**
+
+| Suite | Result |
+|---|---|
+| Client protocol tests, written for the Go server | 39 of 39 |
+| Client package: type tests, hooks on React 19 and on React 18 | pass, 24 of 24, 24 of 24 |
+| React example and demo page in a browser | both pass |
+| The Bun server's own tests, with and without socket threads | 36 of 36 |
+| Load harness | no failed write, no missing delivery and no delivery to a wrong client in any recorded run |
+
+The Bun server's own tests include a differential test: random writes, role changes and
+dropped connections, after which every client's data must equal a plain evaluation of its
+query.
+
+The author broke 14 things on purpose and strengthened the tests for the two that were
+missed. The review broke six more (exactly-once, role changes, the customer filter,
+token expiry, the token signature, rollback of a failed call in a batch). All but one
+made a test fail. Accepting an expired token at login passed, because the connection was
+still dropped at its first message; two assertions now cover it. One test failed in about one run of four for a reason of its own: it expected
+the fifth message sent to be the newest, but two messages written in the same millisecond
+sort by id. The test was corrected; `BACKLOG.md` item 14 records the ordering rule.
+
+**Results**
+
+Medians with ranges; the systems took turns within every round. Go is the C-driver build
+of section 5.14. "Bun + checkpoints" is Bun with `--checkpoint-thread`. 6 rounds for the
+bursts, 3 for the rest. `results-bun/threads`.
+
+| Measurement | Go (C driver) | Bun, one thread | Bun, 2 socket threads | Bun + checkpoints |
+|---|---|---|---|---|
+| One workspace per user, burst, default flags: writes/s | 1,970 (1,871–2,064) | 5,716 (5,392–5,981) | 5,614 (5,101–5,699) | 8,043 (7,170–8,208) |
+| … with group commit: writes/s | 4,239 (3,695–4,633) | 7,814 (7,509–8,107) | 7,501 (7,141–7,695) | 10,903 (10,257–11,506) |
+| Shared workspace, 500 clients, burst: writes/s | 691 (632–752) | 1,631 (1,505–1,758) | 1,357 (1,170–1,450) | 1,704 (1,385–1,769) |
+| One workspace per user, 800 writes/s: p50 ms | 0.82 | 0.42 | 0.49 | 0.42 |
+| … p95 ms | 4.18 | 2.08 | 2.24 | 0.66 |
+| Shared workspace, 20 writes/s: p50 / p95 ms | 3.78 / 6.04 | 2.18 / 4.06 | 2.65 / 4.20 | 2.17 / 3.91 |
+| Shared workspace, 500 clients load at once: s | 0.39 | 0.26 | 0.26 | 0.25 |
+| 10,000 connections, 200 writes/s: p50 / p95 ms | 0.99 / 1.40 | 0.56 / 0.83 | 0.61 / 0.87 | 0.53 / 0.75 |
+| … connect and load: s | 3.05 | 1.67 | 1.69 | 1.52 |
+| … memory, idle: MB | 535 | 235 | 263 | 241 |
+| Server CPU for the 20,000-write burst, default flags: s | 15.2 | 2.95 | 3.33 | 3.04 |
+| Memory, 500 idle clients, one workspace each: MB | 118 | 136 | 148 | 141 |
+
+The numbers above are the author's. The review ran the main cells again with the final
+source, 3 rounds for the bursts and 2 for the rest (`results-bun/review`), and found the
+same picture:
+
+| Measurement, re-run in review | Go (C driver) | Go, plain SQL | Bun, one thread | Bun, 2 socket threads | Bun + checkpoints |
+|---|---|---|---|---|---|
+| Burst, default flags: writes/s | 1,902 (1,709–2,018) | 2,421 (2,324–2,450) | 5,724 (5,321–6,367) | 5,694 (5,298–5,972) | 8,589 (8,127–8,589) |
+| Burst, group commit: writes/s | 4,553 (4,001–4,717) | 6,527 (6,382–6,732) | 8,780 (8,668–8,871) | 8,549 (8,229–9,017) | 11,124 (10,932–11,716) |
+| Shared workspace, burst: writes/s | 771 (680–778) | 812 (730–820) | 1,701 (1,558–1,784) | 1,433 (1,418–1,451) | 1,602 (1,508–1,608) |
+| 800 writes/s: p50 / p95 ms | 0.80 / 3.89 | | 0.40 / 2.17 | | 0.38 / 0.58 |
+| 10,000 connections: p50 / p95 ms | 0.91 / 1.23 | | 0.54 / 0.81 | | 0.55 / 0.78 |
+| … connect and load: s | 2.89 | | 1.62 | | 1.67 |
+| … memory, idle: MB | 532 | | 243 | | 245 |
+
+All 238 recorded runs (181 by the author, 57 in review) finished with no failed write, no
+missing delivery and no delivery to a wrong client. After one more burst with the
+checkpoint thread the database was opened: the integrity check passed, and it held 20,000
+call records, 20,000 call markers and 20,000 message inserts in the log for the 20,000
+calls.
+
+**Where the difference comes from**
+
+- **Not from weaker guarantees.** Both servers use WAL with `synchronous=NORMAL`, both
+  write the call record and the log entry in the method's transaction, and the Bun
+  method does the same reads and checks. After bursts the database was opened and every
+  row was there.
+- **Partly from PocketBase's record layer.** With `--raw-send --prepare` the Go server
+  writes messages with plain SQL:
+
+  | Burst, one workspace per user (3 rounds, `results-bun/one-thread`) | Go | Go, plain SQL | Bun, one thread |
+  |---|---|---|---|
+  | Default flags: writes/s | 2,007 | 2,490 | 6,276 |
+  | Group commit: writes/s | 4,360 | 6,151 | 7,226 |
+  | Shared workspace: writes/s | 703 | 752 | 1,559 |
+
+  The review's re-run above agrees: with group commit and plain SQL, Go reaches about three
+  quarters of Bun's rate; with default flags and in the shared workspace it stays at
+  less than half.
+
+- **The rest is around SQLite, not in it.** Section 5.6 found that only about 40% of the
+  time the Go server holds its writer is SQLite at work. The Bun server calls SQLite
+  directly with cached prepared statements, keeps everything on one thread with no
+  hand-offs between a connection, the writer and the loop, and builds frames by joining
+  strings. The Go side was not profiled again for this comparison.
+
+So this is mostly a thin data layer against a framework, not JavaScript against Go. A Go
+server written as thinly would probably close much of the gap. We have not built one.
+
+**Do several cores help?**
+
+- **Socket threads (`--workers N`): not on this machine.** Bun runs JavaScript on one
+  thread but has worker threads with separate memory, and several can share one port.
+  HTTP, logins, WebSocket framing, heartbeats and the first JSON parse were moved to
+  them; methods and the sync loop stay on one thread. Sending then costs the engine's
+  thread less (about 300 µs per write down to 87–160 µs in the shared burst), but the
+  result does not improve, and the shared burst gets about 17% slower. The load generator
+  on the same machine already uses about 2.4 of the 4 cores. With the clients on another
+  machine this might look different. Not tested.
+- **A checkpoint thread (`--checkpoint-thread`): yes, for write-heavy load.** SQLite
+  copies its log into the database inside the commit that fills the log's 1,000th page,
+  and the only thread waits for the disk. A second connection on its own thread does that
+  copying instead: about 40% more burst writes, and p95 at 800 writes/s falls from 2.1 to
+  0.7 ms. The cost is a log that may grow to about 70 MB under load instead of 4 MB.
+
+Where the time of one write goes on Bun's engine thread, in microseconds, with group
+commit: commit 44–48 (12–13 with the checkpoint thread), the method 26–28, engine
+bookkeeping 8, reading the log 5–6, updating subscriptions 14–15, client requests 10–11,
+sending 13–14.
+
+**Costs and risks of the Bun version**
+
+- **One thread for everything.** A slow method or query function stops every write and
+  every delivery for all users until it returns. In Go a slow method holds the writer and
+  a slow query the sync loop, but sockets and logins go on. Not measured.
+- **Everything PocketBase gives us beyond the parts listed above would have to be built
+  or done without.** Section 7 lists what we rely on.
+- **It is young.** Written and tested in one day; no long run, no power-loss test.
+- **Size.** The executable is 104 MB because it contains Bun; the Go server is 24 MB.
+  Memory is lower with many connections (235 against 535 MB at 10,000) and a little
+  higher with few (136 against 118 MB at 500).
+
+**What to take from it**
+
+1. The design does not depend on Go or on PocketBase. The protocol, the client and the
+   tests carried over unchanged, and a second server was a few thousand lines.
+2. Most of the Go server's cost per write is in the layers around SQLite. That is headroom
+   for the Go server too (`BACKLOG.md` item 14, "A thin write path").
+3. TypeScript on both sides removes the generator and gives stricter types than the Go
+   structs can express.
+4. Both servers are far beyond the load we expect, so this is not a decision to make on
+   speed. It is PocketBase's features and Go's use of several cores against one language
+   end to end and a thinner stack.
+
 ## 6. Conclusions
 
 1. **The design works and is fast.** Server-defined queries, incremental maintenance and
@@ -755,6 +934,11 @@ script: `bench/build_run_matrix.sh` with `PART=fixes` and the variables named at
    had to work around, and its concurrent mode loses data for our sync loop. It remains a
    possible optional backend.
 7. **Memory per connection halved** with three small changes, to about 50 KB.
+8. **The design is not tied to Go or PocketBase.** A second server in TypeScript on Bun
+   passed the same client tests and was 2 to 3 times faster at writes (section 5.15).
+   Most of that comes from a thinner layer around SQLite, which is headroom for the Go
+   server as well. Whether to move is a question of PocketBase's features and Go's use of
+   several cores against one language end to end, not of speed. No decision taken.
 
 ### Recommended configuration
 
@@ -842,6 +1026,8 @@ Not planned: scaling across several servers, and a package ecosystem of our own.
 | `results-build/` | Old builds against new builds (27 December, different machine) |
 | `results-fixes/` | Before and after the review fixes (28 December) |
 | `results-typed/` | Before and after the typed API (29 December) |
+| `server-bun/` | The server in TypeScript for Bun: engine, demo app, tests, its own README |
+| `bench/bun_run_matrix.sh`, `results-bun/` | Go against Bun (29 December); `results-bun/table.py` prints the tables |
 | `RESULTS.md` | Shorter results summary |
 | `BACKLOG.md` | Ideas deferred for later review, and suspected bugs found in the port branches |
 

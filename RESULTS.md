@@ -257,6 +257,47 @@ burst, whose runs range over 3,531–4,554 before and 3,698–4,570 after. The h
 again and is faster than the day before (2.30 GHz Xeon), so compare within this table
 only. Details in `TEAM-REPORT.md` section 5.14. Raw results: `results-typed/`.
 
+## A second server, in TypeScript on Bun (29 December)
+
+`server-bun/` is a drop-in for the Go server: same command line, endpoints, tables and
+protocol. It rewrites the parts of PocketBase we use (collections in code, password
+login with tokens, SQLite with one writer) and ports the engine. An experiment; details
+and caveats in section 5.15 of `TEAM-REPORT.md`.
+
+It passes the 39 client protocol tests, the client package's tests on React 19 and 18,
+both browser tests and 36 tests of its own, and every recorded run had no failed write,
+no missing and no misdirected delivery.
+
+Medians of the review's re-run (`results-bun/review`; 3 rounds for bursts, 2 otherwise),
+the systems taking turns. Go is the C-driver build.
+
+| Measurement | Go | Go, plain SQL | Bun, one thread | Bun + checkpoint thread |
+|---|---|---|---|---|
+| One workspace per user, burst, default flags: writes/s | 1,902 | 2,421 | 5,724 | 8,589 |
+| … with group commit: writes/s | 4,553 | 6,527 | 8,780 | 11,124 |
+| Shared workspace, 500 clients, burst: writes/s | 771 | 812 | 1,701 | 1,602 |
+| One workspace per user, 800 writes/s: p50 / p95 ms | 0.80 / 3.89 | | 0.40 / 2.17 | 0.38 / 0.58 |
+| 10,000 connections, 200 writes/s: p50 / p95 ms | 0.91 / 1.23 | | 0.54 / 0.81 | 0.55 / 0.78 |
+| 10,000 connections: memory, idle | 532 MB | | 243 MB | 245 MB |
+| Server CPU for the 20,000-write burst, default flags | 15.8 s | 12.4 s | 3.05 s | 2.84 s |
+
+- **Why:** mostly a thinner layer around SQLite, not the language. "Go, plain SQL" is the
+  Go server writing messages without PocketBase's record layer (`--raw-send --prepare`).
+- **Several cores:** socket threads (`--workers 2`) did not help on this machine
+  (5,694 and 8,549 writes/s in the bursts, 1,433 in the shared workspace). A thread for
+  SQLite's checkpoints did, for write-heavy load.
+- **What it lacks:** everything else PocketBase provides (dashboard, REST API, OAuth,
+  email, files, schema changes), and Go's ability to keep sockets and logins going while
+  a method or query is slow: here one thread runs everything.
+
+```bash
+cd server-bun && bun install && ./build.sh ../bench/bin/pbsync-server-bun && bun test
+```
+
+```bash
+cd bench && WORK=/tmp/bun-work SYSTEMS="c bun bun-cp" ./bun_run_matrix.sh && python3 ../results-bun/table.py threads
+```
+
 ## Known limits
 
 - Same-millisecond writes to one conversation tie on `created`; the random id breaks the

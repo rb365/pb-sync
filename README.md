@@ -26,6 +26,7 @@ engine. It is a new design:
 | [`BACKLOG.md`](BACKLOG.md) | Ideas deferred for later review, and suspected bugs found in the port branches |
 | [`client/README.md`](client/README.md) | The client, the React hooks and the login helper |
 | [`examples/react-helpdesk/`](examples/react-helpdesk/) | The demo's screens as a React app |
+| [`server-bun/README.md`](server-bun/README.md) | An experiment: the same server in TypeScript for Bun |
 
 ## Headline numbers
 
@@ -36,6 +37,13 @@ One 4-vCPU virtual machine, load generator on the same machine.
 | Delivery latency, 10,000 connected users | 1.4 ms median |
 | Write throughput | about 1,000 writes/s by default; about 2,800 with group commit, prepared statements and the C SQLite driver |
 | Memory, 10,000 connected users | about 516 MB |
+
+A second server, written in TypeScript for Bun, is in `server-bun/`. It is an experiment
+to see how the design does there: it speaks the same protocol, passes the same client
+tests and did 2 to 3 times the writes of the Go server on the same machine, without
+PocketBase's dashboard, REST API, OAuth, files and schema changes, and with everything on
+one thread. See section 5.15 of [`TEAM-REPORT.md`](TEAM-REPORT.md). The numbers above and
+the rest of this file are about the Go server.
 
 ## Run the demo
 
@@ -242,6 +250,7 @@ The run scripts expect the server at `bench/bin/pbsync-server`
 | `server/` | The engine (`server/sync`) and the demo app |
 | `client/` | Dependency-free JavaScript client, React hooks, login helper and their tests |
 | `examples/react-helpdesk/` | The demo's screens as a React and TypeScript app |
+| `server-bun/` | An experiment: the same server in TypeScript for Bun, a drop-in for `server/` |
 | `bench/` | Load harness, adapters for PocketBase and Meteor, run scripts |
 | `baselines/` | The Meteor app and seed script used for comparison |
 | `writepath/` | Write-path investigation and standalone engine tests |
