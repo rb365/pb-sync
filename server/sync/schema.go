@@ -20,6 +20,10 @@ type tableInfo struct {
 	render map[string]int // visible field -> render kind
 	fields []string       // visible fields, id first
 	auth   bool           // an auth collection
+
+	// for describe mode and Engine.TypeScript
+	ts          map[string]string // visible field -> TypeScript type of what is sent
+	placeholder map[string]any    // visible field -> a value as QueryCtx.Field returns it
 }
 
 // schema describes every synced table: all non-system base and auth collections.
@@ -35,7 +39,8 @@ func loadSchema(app core.App) (schema, error) {
 		if c.System || strings.HasPrefix(c.Name, "_") {
 			continue
 		}
-		t := &tableInfo{name: c.Name, render: map[string]int{}, auth: c.IsAuth()}
+		t := &tableInfo{name: c.Name, render: map[string]int{}, auth: c.IsAuth(),
+			ts: map[string]string{}, placeholder: map[string]any{}}
 		for _, f := range c.Fields {
 			if f.GetHidden() {
 				continue // password, tokenKey, and fields marked hidden
@@ -52,6 +57,7 @@ func loadSchema(app core.App) (schema, error) {
 				}
 			}
 			t.render[f.GetName()] = kind
+			t.ts[f.GetName()], t.placeholder[f.GetName()] = tsField(f)
 			t.fields = append(t.fields, f.GetName())
 		}
 		sort.Slice(t.fields, func(i, j int) bool {
@@ -63,6 +69,19 @@ func loadSchema(app core.App) (schema, error) {
 		s[c.Name] = t
 	}
 	return s, nil
+}
+
+// lookupTable returns a table whose field QueryCtx.Field may read. Anything
+// else is a mistake in the application's code and panics.
+func (s schema) lookupTable(table, field string) *tableInfo {
+	t := s[table]
+	if t == nil {
+		panic(fmt.Sprintf("QueryCtx.Field: %q is not a synced collection", table))
+	}
+	if _, ok := t.render[field]; !ok {
+		panic(fmt.Sprintf("QueryCtx.Field: %s has no visible field %q", table, field))
+	}
+	return t
 }
 
 func quoteIdent(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }

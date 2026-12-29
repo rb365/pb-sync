@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"encoding/json"
 	"fmt"
 	"runtime/debug"
 	"time"
@@ -34,14 +35,14 @@ func errPanic() error { return &Error{"internal", "internal error"} }
 
 // resolve runs a query function and validates its tree. Both are covered: a
 // malformed tree would otherwise panic in the loop each time a client asks.
-func (e *Engine) resolve(name string, qf QueryFunc, c *QueryCtx, args Args) (node *Node, p *plan, err error) {
+func (e *Engine) resolve(name string, q *queryReg, c *QueryCtx, args json.RawMessage) (node *Node, p *plan, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			e.panicked("query "+name, r)
 			node, p, err = nil, nil, errPanic()
 		}
 	}()
-	if node, err = qf(c, args); err != nil {
+	if node, err = q.run(c, args); err != nil {
 		return nil, nil, err
 	}
 	if p, err = newPlan(node, e.schema); err != nil {

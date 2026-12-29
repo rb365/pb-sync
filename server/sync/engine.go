@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -67,7 +68,8 @@ func (e *Error) Error() string { return e.Code + ": " + e.Message }
 // Forbidden is the error a query or method returns when the user lacks a role.
 func Forbidden(msg string) error { return &Error{"forbidden", msg} }
 
-// BadRequest reports invalid arguments.
+// BadRequest is the error a method returns when it cannot do what was asked.
+// (Arguments that do not fit a typed registration are refused with bad_args.)
 func BadRequest(msg string) error { return &Error{"bad_request", msg} }
 
 func errorCode(err error) (string, string) {
@@ -83,6 +85,7 @@ type QueryCtx struct {
 	User string
 	sn   *snap
 	e    *Engine
+	desc *describer // set in describe mode (describe.go), where there is no user and e is nil
 
 	lookups  []lookup // what Field has read
 	newField bool     // Field has read a field the loop did not watch yet
@@ -90,6 +93,9 @@ type QueryCtx struct {
 
 // HasRole reports whether the user has one of roles on scope.
 func (c *QueryCtx) HasRole(scope string, roles ...string) bool {
+	if c.desc != nil {
+		return c.desc.hasRole(scope, roles)
+	}
 	return hasRole(c.sn.tx.QueryRow, c.User, scope, roles)
 }
 
@@ -139,8 +145,8 @@ type MethodFunc func(c *MethodCtx, a Args) (any, error)
 type Engine struct {
 	app     core.App
 	opts    Options
-	queries map[string]QueryFunc
-	methods map[string]MethodFunc
+	queries map[string]*queryReg // read-only after Start, like methods
+	methods map[string]*methodReg
 
 	rdb    *sql.DB // the loop's own read connection
 	pdb    *sql.DB // the presence functions' read connection, so that they never hold up the loop
@@ -232,7 +238,7 @@ func New(app core.App, opts Options) *Engine {
 	}
 	e := &Engine{
 		app: app, opts: opts,
-		queries: map[string]QueryFunc{}, methods: map[string]MethodFunc{},
+		queries: map[string]*queryReg{}, methods: map[string]*methodReg{},
 		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
 		subs: map[string]*sub{}, ix: newIndex(), idle: map[*sub]struct{}{}, conns: map[uint64]*conn{}, roleSeq: map[string]uint64{},
 		floor: -1, lookups: newLoopLookups(),
@@ -248,11 +254,12 @@ func New(app core.App, opts Options) *Engine {
 	return e
 }
 
-// Query registers a named query.
-func (e *Engine) Query(name string, fn QueryFunc) { e.queries[name] = fn }
+// Query registers a named query with untyped arguments. The function Query
+// (typed.go) checks the arguments and describes them to clients.
+func (e *Engine) Query(name string, fn QueryFunc) { e.queries[name] = untypedQuery(fn) }
 
-// Method registers a named method.
-func (e *Engine) Method(name string, fn MethodFunc) { e.methods[name] = fn }
+// Method registers a named method with untyped arguments; see the function Method.
+func (e *Engine) Method(name string, fn MethodFunc) { e.methods[name] = untypedMethod(fn) }
 
 // Build returns the build id sent to clients.
 func (e *Engine) Build() string { return e.opts.Build }
@@ -384,11 +391,15 @@ func (e *Engine) Resolve(user, name string, args Args) (*Node, error) {
 	if qf == nil {
 		return nil, &Error{"not_found", "unknown query " + jq(name)}
 	}
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return nil, err
+	}
 	tx, err := e.rdb.Begin()
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	node, _, err := e.resolve(name, qf, &QueryCtx{User: user, sn: &snap{tx}, e: e}, args)
+	node, _, err := e.resolve(name, qf, &QueryCtx{User: user, sn: &snap{tx}, e: e}, raw)
 	return node, err
 }

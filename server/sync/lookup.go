@@ -48,13 +48,10 @@ func valueOf(r row, field string) lookupVal {
 // The collection must be a synced one and the field not hidden; anything else
 // panics, which ends the subscription with an internal error and logs why.
 func (c *QueryCtx) Field(table, id, field string) (value any, found bool) {
-	t := c.e.schema[table]
-	if t == nil {
-		panic(fmt.Sprintf("QueryCtx.Field: %q is not a synced collection", table))
+	if c.desc != nil {
+		return c.desc.field(table, field), true
 	}
-	if _, ok := t.render[field]; !ok {
-		panic(fmt.Sprintf("QueryCtx.Field: %s has no visible field %q", table, field))
-	}
+	t := c.e.schema.lookupTable(table, field)
 	if c.e.trackField(table, field) {
 		c.newField = true
 	}

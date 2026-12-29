@@ -101,13 +101,13 @@ var upgrader = websocket.Upgrader{
 }
 
 type inMsg struct {
-	T     string  `json:"t"`
-	Token string  `json:"token"`
-	ID    string  `json:"id"`
-	Q     string  `json:"q"`
-	M     string  `json:"m"`
-	Args  Args    `json:"args"`
-	Since *uint64 `json:"since"`
+	T     string          `json:"t"`
+	Token string          `json:"token"`
+	ID    string          `json:"id"`
+	Q     string          `json:"q"`
+	M     string          `json:"m"`
+	Args  json.RawMessage `json:"args"` // decoded by the registration (typed.go)
+	Since *uint64         `json:"since"`
 
 	P     string          `json:"p"`     // pjoin
 	State json.RawMessage `json:"state"` // pjoin, pset

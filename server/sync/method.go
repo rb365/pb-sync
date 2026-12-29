@@ -15,8 +15,7 @@ type callJob struct {
 	c    *conn
 	id   string
 	name string
-	fn   MethodFunc
-	args Args
+	fn   boundMethod
 	t0   time.Time // arrival (Options.Timing)
 
 	dupSeq    uint64 // a retried call id: the seq of the original commit
@@ -32,7 +31,7 @@ type callJob struct {
 // the transaction's effects. A call id seen before returns the stored result,
 // delivered once the loop has passed the original commit. Errors (nothing
 // committed) are answered without waiting for the log.
-func (e *Engine) call(c *conn, id, name string, args Args) {
+func (e *Engine) call(c *conn, id, name string, args json.RawMessage) {
 	defer e.Notify()
 	answer := func(seq uint64, msg []byte) {
 		e.push(request{kind: reqAck, c: c, seq: seq, msg: msg})
@@ -41,13 +40,17 @@ func (e *Engine) call(c *conn, id, name string, args Args) {
 		answer(0, ackError(id, "bad_request", "missing call id"))
 		return
 	}
-	fn := e.methods[name]
-	if fn == nil {
+	m := e.methods[name]
+	if m == nil {
 		answer(0, ackError(id, "not_found", "unknown method "+jq(name)))
 		return
 	}
-	j := &callJob{c: c, id: id, name: name, fn: fn, args: args, t0: time.Now()}
-	if e.writer != nil {
+	j := &callJob{c: c, id: id, name: name, t0: time.Now()}
+	// Here, on the connection's goroutine: a call with bad arguments must not
+	// take the database's single writer.
+	if j.fn, j.err = e.bind(m, name, args); j.err != nil {
+		e.findRefused(j)
+	} else if e.writer != nil {
 		e.writer.submit(j)
 	} else {
 		e.runSolo(j)
@@ -60,6 +63,43 @@ func (e *Engine) call(c *conn, id, name string, args Args) {
 		answer(j.dupSeq, ackResult(id, json.RawMessage(j.dupResult)))
 	}
 	// otherwise the loop answers from the marker
+}
+
+// bind checks a call's arguments.
+func (e *Engine) bind(m *methodReg, name string, args json.RawMessage) (fn boundMethod, err error) {
+	defer func() {
+		if r := recover(); r != nil { // in Validate
+			e.panicked("the argument check of method "+name, r)
+			fn, err = nil, errPanic()
+		}
+	}()
+	return m.bind(args)
+}
+
+// findRefused looks for the call among the committed ones after its arguments
+// were refused. Nothing is stored for a refused call, so a retry is normally
+// just refused again. But a call can have committed before the server was
+// replaced by one with other argument rules, and be sent again because its
+// acknowledgement was lost: the client must not be told that it failed.
+func (e *Engine) findRefused(j *callJob) {
+	refused := j.err
+	if j.err = storedCall(e.app.ConcurrentDB().NewQuery(storedCallSQL), j); errors.Is(j.err, sql.ErrNoRows) {
+		j.err = refused
+	}
+}
+
+const storedCallSQL = "SELECT user, result, seq FROM _calls WHERE id = {:id}"
+
+// storedCall loads the outcome of an earlier call with the job's id;
+// sql.ErrNoRows: there is none.
+func storedCall(q *dbx.Query, j *callJob) error {
+	var user string
+	err := q.Bind(dbx.Params{"id": j.id}).Row(&user, &j.dupResult, &j.dupSeq)
+	if err == nil && user != j.c.user {
+		j.dupSeq = 0
+		return &Error{"conflict", "call id used by another user"}
+	}
+	return err
 }
 
 // runSolo runs one call in a transaction of its own.
@@ -137,20 +177,11 @@ func (e *Engine) runCall(tx core.App, sc *stmtCache, j *callJob) (err error) {
 		}
 		j.err = err
 	}()
-	var user string
-	err = sc.query(tx, "SELECT user, result, seq FROM _calls WHERE id = {:id}").
-		Bind(dbx.Params{"id": j.id}).Row(&user, &j.dupResult, &j.dupSeq)
-	if err == nil {
-		if user != j.c.user {
-			j.dupSeq = 0
-			return &Error{"conflict", "call id used by another user"}
-		}
-		return nil // retried call: no new effects
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
+	// nil: a retried call, no new effects
+	if err = storedCall(sc.query(tx, storedCallSQL), j); !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	res, err := j.fn(&MethodCtx{App: tx, User: j.c.user, CallID: j.id, stmts: sc}, j.args)
+	res, err := j.fn(&MethodCtx{App: tx, User: j.c.user, CallID: j.id, stmts: sc})
 	if err != nil {
 		return err
 	}

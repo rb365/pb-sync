@@ -58,7 +58,7 @@ type connSub struct {
 	c     *conn
 	id    string
 	query string
-	args  Args
+	args  json.RawMessage // as received
 	s     *sub
 
 	lookups []lookup // what the query function read with QueryCtx.Field
@@ -81,7 +81,7 @@ type request struct {
 	c     *conn
 	id    string // client sub id or call id; reqExpel: the message for the client
 	query string
-	args  Args
+	args  json.RawMessage // as received
 	since *uint64
 	seq   uint64 // reqAck: deliver once the loop has reached this position
 	msg   []byte // reqAck: the ack object; reqRaw: a whole message
@@ -441,7 +441,7 @@ func readEntries(tx *sql.Tx, from uint64) ([]*entry, error) {
 // With since, the client gets the frames it missed if the ring still covers
 // them, else a reset. revalidate (after a roles change or a changed lookup) keeps
 // the connection's subscription untouched when the tree did not change.
-func (e *Engine) subscribe(sn *snap, pos uint64, f *frame, c *conn, id, query string, args Args, since *uint64, revalidate bool) {
+func (e *Engine) subscribe(sn *snap, pos uint64, f *frame, c *conn, id, query string, args json.RawMessage, since *uint64, revalidate bool) {
 	old := c.subs[id]
 	fail := func(code, msg string) {
 		if old != nil {

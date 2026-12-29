@@ -17,7 +17,10 @@ because the benchmark harness is written against it.
 /home/user/pbsync/
   PLAN.md
   server/            Go module "pbsync". One binary: PocketBase + sync engine + demo UI.
-    main.go          app setup, schema bootstrap, `seed` command, demo queries and methods
+    main.go          app setup, `seed` and `types` commands
+    demo.go          demo queries, methods and presence
+    schema.go        demo schema bootstrap and seed
+    testdata/        demo.gen.ts, the demo's generated types (checked by a test)
     sync/            the engine (package sync)
     web/             demo UI, embedded with go:embed, no build step
   client/            pbsync.js: browser + Node client, ES module, zero dependencies
@@ -105,6 +108,46 @@ records (table, id, field, value or missing) as a dependency of the client subsc
 - Presence functions have the same context. The loop passes changed values to presence, which
   runs the functions again of the joins that have read another value.
 
+### Typed registration
+
+The package functions `Query`, `Method` and `Presence` register like the `Engine` methods of the
+same names (which stay, with `Args`, a `map[string]any`), but take a Go struct for the arguments:
+
+```go
+type SendArgs struct {
+    Conversation string `json:"conversation"`
+    Text         string `json:"text"`
+    Internal     bool   `json:"internal,omitempty"`
+}
+pbsync.Query(eng, "conversation", func(c *pbsync.QueryCtx, a ConversationArgs) (*pbsync.Node, error) { ... })
+pbsync.Method(eng, "messages.send", func(c *pbsync.MethodCtx, a SendArgs) (IDResult, error) { ... })
+pbsync.Presence[TypingState](eng, "conversation", func(c *pbsync.QueryCtx, a ConversationArgs) (key string, info MemberInfo, err error) { ... })
+```
+
+- Keys come from the `json` tags and are case-sensitive. A field is optional if it is a pointer or
+  has `omitempty` (or `omitzero`); null counts as missing there. Missing `args` count as `{}`.
+- Refused with code `bad_args` and a message that names the field (`argument "items[2].name" is
+  required`): unknown keys, missing or null required fields, wrong types, integers that are
+  fractional or out of range. Then `Validate() error` runs if the struct has it (only the argument
+  struct's own, not those of nested types); its message is sent with `bad_args`.
+  `bad_request` remains what a function itself answers. Arguments that are not a JSON object are
+  `bad_args` for untyped registrations as well.
+- Field types: string, bool, integers, floats, slices, `map[string]T`, structs (embedded ones are
+  flattened), pointers to these, `json.RawMessage` and `any`. Anything else, including types that
+  decode themselves such as `time.Time`, and types that contain themselves, panics at registration.
+- **Methods** check arguments on the connection's goroutine, before the call is queued: a refused
+  call never takes the single writer. Nothing is stored for it, so the same id is checked again on
+  a retry and can still be used. Before refusing, the engine looks the id up in `_calls` (a read):
+  a call that committed under an older server build and is resent because its acknowledgement was
+  lost gets its stored result, also if today's rules would refuse it.
+- **Queries and presence functions** decode the stored arguments at every run, so each run has a
+  copy of its own.
+- **Presence state** that does not fit `S` is refused with `bad_state`, on `pjoin` and on `pset`
+  (which ends the join, like `too_large`). An accepted state is passed on as it was sent; a missing
+  or null state is `{}` if `S` is a struct without required fields. `.UncheckedState()` on the
+  registration turns the check off and keeps the generated type; the demo uses it because
+  existing tests join its presence with other states.
+
 ### Two maintenance modes (both must exist, selected by flag `--mode`)
 
 Both keep, per subscription and per level, `map[rowID]*held` where
@@ -179,7 +222,8 @@ Server to client:
 - `reset: true` means: replace this query's store with exactly these changes.
   `shape` is sent with every reset: `[{"name","kind":"root|many|one","parent":idx,"via","order","desc","limit"}]`.
 - A subscription that is refused or revoked: `{"id":"...","error":{"code":"forbidden","message":"..."}}`;
-  the client clears that query's data.
+  the client clears that query's data. A subscription or call whose arguments do not fit is refused with
+  `bad_args` (see "Typed registration").
 - `build` changes on every server build; a client that sees a different build after a
   reconnect should report it (the demo UI reloads).
 
@@ -205,7 +249,8 @@ gets a fresh snapshot.
   function returned at join (`forbidden`, `not_found`, ...), `unknown` (presence name),
   `too_large` (state over 2048 bytes, on `pjoin` or `pset`), `too_many` (over 32 joins on the
   connection), `room_full` (1000 members), `duplicate` (join id in use; this ends the existing
-  join as well). `pset` and `pleave` for a join that does not exist are ignored.
+  join as well), `bad_args` and `bad_state` (see "Typed registration"). `pset` and `pleave`
+  for a join that does not exist are ignored.
 - A change to a user's `roles` runs the presence function of each of the user's joins again, and
   a change of a value read with `Field` that of the joins that read it:
   an error ends the join with `forbidden`, a different key with `changed`.
@@ -248,6 +293,7 @@ A panic never ends the server process. It is logged with its stack and counted
   with `forbidden`, like after any other error.
 - In a method: the transaction is rolled back and the call answered with `internal`. In a
   PocketBase after-commit hook: the call has committed, so it is acknowledged as usual.
+- In the `Validate` of arguments or of a presence state: `internal` for that subscription, call or join.
 - On a connection's own goroutines: that connection is closed.
 - In the sync loop: the loop resets to what it would be after a restart of the process. All
   connections are closed, all subscriptions forgotten, and the position moves to the end of the
@@ -256,6 +302,56 @@ A panic never ends the server process. It is logged with its stack and counted
 - `Options.Verify` reports a difference by panicking in the loop, so by default it is logged
   and the loop resets. `Options.OnVerifyFail` can do something else: the demo server's
   `--verify` stops the process, because that flag exists to catch engine bugs.
+
+## Generated types
+
+`Engine.TypeScript()` returns the client's TypeScript types and a list of warnings. The app must be
+bootstrapped; the engine need not be started. The demo server has `types [--out file]` (standard
+output by default) and `serve --types <file>`; both leave a file alone that is up to date.
+`server/testdata/demo.gen.ts` is the demo's output. A test compares it; refresh it from `server/` with
+`go test -run TestDemoTypes -update .`
+
+```ts
+export interface Schema {
+  queries: { "inbox": { args: { workspace: string }; row: { id: string; ...; messages: Array<{ ... }> } } };
+  methods: { "messages.send": { args: { ... }; result: { id: string } } };
+  presence: { "conversation": { args: { ... }; info: { name: string }; state: { typing: boolean } } };
+}
+```
+
+- Names are quoted and sorted. Untyped registrations get `Record<string, unknown>` for `args` and
+  `unknown` for `result`, `info` and `state`; an argument struct without fields is `Record<string, never>`.
+- **Rows** are what `build` in `client/pbsync.js` makes: `id`, the selected fields in declared order,
+  the fields the engine adds (order field, link fields of One children), then the children: Many is
+  `Array<Row>`, One is `Row | null`. A child replaces a field of the same name.
+- **Collection fields:** text, editor, email, url, date and autodate are `string` (`""` when unset);
+  number `number`; bool `boolean`; a single select is the union of its options, plus `""` unless the field
+  is required; relation and file are `string` (`""` when unset); multiple select, relation and file are arrays;
+  geoPoint is `{ lon: number; lat: number }`; json is `unknown`.
+- **Results and info** follow `encoding/json`: a slice, map or pointer that can be nil is `| null`,
+  or optional with `omitempty`; `time.Time` is `string`; a type with its own `MarshalJSON` is `unknown`.
+- **State** is also what other members receive, so its optional fields are `?: T | null`.
+
+### Describe mode
+
+A query's row type comes from the trees its function returns. The generator runs the function
+without a user:
+
+- Arguments are placeholders: a 15-character string, 1, false, one element per slice and map;
+  `Validate` is not called. If there are booleans or optional fields, two more rounds run with the booleans
+  true and with the optional fields missing.
+- `HasRole` is answered both ways, one run per sequence of answers (depth first, at most 256 runs
+  per round). Within one run the same question gets the same answer.
+- `Field` and `FieldStr` find every row and return a placeholder; nothing is tracked.
+  `QueryRow` reads the real database.
+- A run that fails or panics yields no tree. The trees of the others are merged: what is not in all of
+  them is optional. The same child name over two tables, or as Many and One, is an error.
+- A run that failed other than with an `Error` (forbidden, not_found, ...) gives a warning, because the
+  type may miss a tree. If no run of a typed query yields a tree, generation fails; declare the
+  tree or trees then: `pbsync.Query(...).Shape(tree, ...)`. An untyped query gets
+  `Record<string, unknown>` and a warning.
+- What it cannot see: a tree that depends on the value of a string or number, or on data read
+  with `Field` or `QueryRow`. Use `Shape` there as well.
 
 ## Schema and seed
 
@@ -298,12 +394,12 @@ and `inbox_last`, `... ?= conversation.workspace` on `messages` (list, view and 
 
 `server serve --sync=off` runs the same binary as plain PocketBase: no triggers, no engine.
 
-Demo queries and methods (in `main.go`):
+Demo queries and methods (in `demo.go`):
 
 - query `inbox {workspace}`: open conversations of the workspace, each with its latest message and that message's author. Requires role `agent` or `admin` on the workspace.
 - query `conversation {conversation}`: the conversation, its latest 50 messages, each with author. Agents of its workspace see everything; a user with role `customer` on the conversation sees only `internal = false`.
 - presence `conversation {conversation}`: who has the conversation open; same access rule as the query, `info` is `{name}`, the demo UI sets the state `{typing}`
-- method `messages.send {conversation, text, internal}`
+- method `messages.send {conversation, text, internal}` (`internal` is optional)
 - method `conversations.setStatus {conversation, status}`
 - method `roles.grant {user, role, scope}` and `roles.revoke {user, role, scope}` (role `admin` on the workspace)
 

@@ -27,11 +27,12 @@ type Room struct {
 type PresenceFunc func(c *QueryCtx, a Args) (*Room, error)
 
 // Presence registers a named presence. Like queries, register before Start.
-func (e *Engine) Presence(name string, fn PresenceFunc) { e.presence.fns[name] = fn }
+// The function Presence (typed.go) checks arguments and states.
+func (e *Engine) Presence(name string, fn PresenceFunc) { e.presence.fns[name] = untypedPresence(fn) }
 
 type presence struct {
 	e   *Engine
-	fns map[string]PresenceFunc // read-only after Start
+	fns map[string]*presenceReg // read-only after Start
 
 	mu     gosync.Mutex
 	nextID uint64
@@ -61,9 +62,9 @@ type member struct {
 	c     *conn
 	join  string // the client's id for this join
 	name  string
-	args  Args
-	room  *room // nil until the presence function has allowed the join
-	stale bool  // the user's roles or a lookup changed while the presence function ran
+	args  json.RawMessage // as received
+	room  *room           // nil until the presence function has allowed the join
+	stale bool            // the user's roles or a lookup changed while the presence function ran
 
 	lookups []lookup
 
@@ -77,7 +78,7 @@ type member struct {
 }
 
 func newPresence(e *Engine) *presence {
-	return &presence{e: e, fns: map[string]PresenceFunc{}, rooms: map[roomKey]*room{}, users: map[string]map[*member]struct{}{},
+	return &presence{e: e, fns: map[string]*presenceReg{}, rooms: map[roomKey]*room{}, users: map[string]map[*member]struct{}{},
 		joining: map[*member]struct{}{}, lookups: map[lookupKey]map[*member]lookupVal{}}
 }
 
@@ -114,7 +115,7 @@ func (p *presence) run(m *member) (a admission, again bool, err error) {
 	}
 	defer tx.Rollback()
 	ctx := &QueryCtx{User: m.c.user, sn: &snap{tx}, e: p.e}
-	r, err := p.fns[m.name](ctx, m.args)
+	r, err := p.fns[m.name].run(ctx, m.args)
 	if err != nil {
 		return a, false, err
 	}
@@ -136,15 +137,39 @@ func cleanState(s json.RawMessage) []byte {
 }
 
 // join handles pjoin on the connection's reader goroutine.
-func (p *presence) join(c *conn, id, name string, args Args, state json.RawMessage) {
+func (p *presence) join(c *conn, id, name string, args, state json.RawMessage) {
 	m := &member{c: c, join: id, name: name, args: args, state: cleanState(state)}
-	if p.register(m) {
+	var err error
+	if p.fns[name] != nil {
+		m.state, err = p.checkState(name, m.state)
+	}
+	if p.register(m, err) {
 		p.admit(m)
 	}
 }
 
-// register adds the join to its connection, or refuses it.
-func (p *presence) register(m *member) bool {
+// checkState checks a state's size and type, and returns it as others get it.
+// (Not under p.mu, which all rooms share.)
+func (p *presence) checkState(name string, state []byte) (out []byte, err error) {
+	if len(state) > p.e.opts.PresenceMaxState {
+		return state, &Error{"too_large", "state too large"}
+	}
+	check := p.fns[name].state
+	if check == nil {
+		return state, nil
+	}
+	defer func() {
+		if x := recover(); x != nil { // in Validate
+			p.e.panicked("the state check of presence "+name, x)
+			out, err = state, errPanic()
+		}
+	}()
+	return check(state)
+}
+
+// register adds the join to its connection, or refuses it. stateErr is what
+// is wrong with its state.
+func (p *presence) register(m *member, stateErr error) bool {
 	c, id := m.c, m.join
 	p.mu.Lock()
 	defer p.mu.Unlock() // deferred: a panic must not leave it locked
@@ -155,8 +180,9 @@ func (p *presence) register(m *member) bool {
 		p.fail(old, "duplicate", "join id already used on this connection")
 	case p.fns[m.name] == nil:
 		p.fail(m, "unknown", "unknown presence "+jq(m.name))
-	case len(m.state) > p.e.opts.PresenceMaxState:
-		p.fail(m, "too_large", "state too large")
+	case stateErr != nil:
+		code, msg := errorCode(stateErr)
+		p.fail(m, code, msg)
 	case len(c.joins) >= p.e.opts.PresenceMaxJoins:
 		p.fail(m, "too_many", "too many joins on this connection")
 	default:
@@ -238,15 +264,21 @@ func (p *presence) enter(m *member, a admission, err error) bool {
 
 // set handles pset. The join may have been ended by the server meanwhile.
 func (p *presence) set(c *conn, id string, state json.RawMessage) {
-	s := cleanState(state)
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	m := c.joins[id]
+	p.mu.Unlock()
 	if m == nil {
 		return
 	}
-	if len(s) > p.e.opts.PresenceMaxState {
-		p.fail(m, "too_large", "state too large")
+	s, err := p.checkState(m.name, cleanState(state))
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if c.joins[id] != m {
+		return // ended meanwhile; only this goroutine adds joins
+	}
+	if err != nil {
+		code, msg := errorCode(err)
+		p.fail(m, code, msg)
 		return
 	}
 	m.state = s
