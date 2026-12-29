@@ -1,0 +1,14 @@
+{
+  "name": "pbsync-server-bun",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "./build.sh",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.4",
+    "typescript": "^6.0.2"
+  }
+}

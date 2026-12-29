@@ -23,3 +23,7 @@ pb_data/
 /turso-eval/results/runs/*.server.log
 # local tool folders
 /.claude/
+# the Bun server's executable, and what its type test leaves behind when it is stopped
+/server-bun/pbsync-server-bun
+/server-bun/test/tmp-*/
+*.cpuprofile
