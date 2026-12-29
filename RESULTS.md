@@ -237,6 +237,26 @@ matches the 1 December machine, not the 27 December one. Details in `TEAM-REPORT
 section 5.13. Raw results: `results-fixes/`; script: `bench/build_run_matrix.sh` with
 `PART=fixes`.
 
+## Cost of the typed API (29 December)
+
+Build before (`e77ab6a`) against the build with typed queries and methods, C driver
+unless noted, alternating, 62 runs, none failed, no missing or foreign deliveries.
+
+| Measurement | Before | After |
+|---|---|---|
+| Isolated 500: S4, default flags | 1,898 writes/s | 1,873 writes/s |
+| Isolated 500: S4, group commit and prepare (11 rounds) | 4,035 writes/s | 3,899 writes/s |
+| Isolated 500: S4, group commit and prepare, pure Go | 2,886 writes/s | 2,699 writes/s |
+| Isolated 500: S1 at 800/s, group commit, p50 / p95 | 0.80 / 4.43 ms | 0.85 / 4.63 ms |
+| Shared 500: S1 p50 / p95 | 3.90 / 6.25 ms | 4.05 / 6.61 ms |
+| Shared 500: S4 | 680 writes/s | 684 writes/s |
+| 10,000 connections: S1 at 200/s, p50 / p95 | 1.09 / 1.48 ms | 1.06 / 1.46 ms |
+
+No measurable cost: the new build was ahead in 9 of 11 rounds of the group-commit
+burst, whose runs range over 3,531–4,554 before and 3,698–4,570 after. The host changed
+again and is faster than the day before (2.30 GHz Xeon), so compare within this table
+only. Details in `TEAM-REPORT.md` section 5.14. Raw results: `results-typed/`.
+
 ## Known limits
 
 - Same-millisecond writes to one conversation tie on `created`; the random id breaks the

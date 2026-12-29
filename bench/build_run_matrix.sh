@@ -14,6 +14,8 @@
 # query uses a tracked lookup), and 10,000 connections. Results: results-fixes/
 # The same comparison serves any later before/after pair: set BEFORE_C, AFTER_C, BEFORE_GO,
 # AFTER_GO (binaries in bench/bin) and OUTDIR (a folder under the repository root).
+# ONLY=gcburst runs just the group-commit burst of the C builds, for more rounds of the
+# cell with the widest spread (for example REPS="4 5 6 7 8 9 10 11").
 #
 # The binaries in bench/bin:
 #   pbsync-server, pbsync-server-mattn       commit 3295867: go build / go build -tags mattn
@@ -53,6 +55,10 @@ if [ "${PART:-all}" = fixes ]; then
     for d in "$BC|c-before" "$AC|c-after"; do
       bin="${d%%|*}"; name="${d#*|}"
       L="$ISO"; N=500
+      if [ "${ONLY:-}" = gcburst ]; then
+        run "$bin" "$name-gc" "$GC" s4 "$rep" -connect-parallel 1 -k 32 -x 20000
+        continue
+      fi
       run "$bin" "$name" "" s4 "$rep" -connect-parallel 1 -k 32 -x 20000
       run "$bin" "$name-gc" "$GC" s4 "$rep" -connect-parallel 1 -k 32 -x 20000
       run "$bin" "$name-gc" "$GC" s1 "$rep" -connect-parallel 1 -rate 800 -duration 15 -s1-writers 32
@@ -61,12 +67,14 @@ if [ "${PART:-all}" = fixes ]; then
       run "$bin" "$name" "" s4 "$rep" -connect-parallel 1
       run "$bin" "$name" "" s2 "$rep"
     done
+    [ "${ONLY:-}" = gcburst ] && continue
     for d in "$BG|go-before" "$AG|go-after"; do
       bin="${d%%|*}"; name="${d#*|}"
       L="$ISO"; N=500
       run "$bin" "$name-gc" "$GC" s4 "$rep" -connect-parallel 1 -k 32 -x 20000
     done
   done
+  [ "${ONLY:-}" = gcburst ] && exit 0
   for rep in ${BIGREPS:-1 2}; do
     for d in "$BC|c-before" "$AC|c-after"; do
       bin="${d%%|*}"; name="${d#*|}"

@@ -5,7 +5,10 @@ Tests, results and conclusions from the prototype phase (30 November to 1 Decemb
 Updated on 27 December 2026 with the build fixes (section 5.10), a check of the new builds
 (section 5.11), presence and a connection heartbeat (section 3), and a pointer to
 `BACKLOG.md`. Updated on 28 December with a teammate's independent review, the fixes
-that followed (section 5.12) and their cost in speed (section 5.13). The benchmark sections otherwise describe the code as it was on 1 December.
+that followed (section 5.12) and their cost in speed (section 5.13). Updated on
+29 December with the typed API, the generated TypeScript types and the React hooks
+(section 5.14). The benchmark sections otherwise describe the code as it was on
+1 December.
 
 ## 1. Summary
 
@@ -658,6 +661,82 @@ failed call and no missing or misdirected delivery.
 
 Raw results: `results-fixes/`; script: `bench/build_run_matrix.sh` with `PART=fixes`.
 
+### 5.14 Typed API, generated types and React hooks (29 December)
+
+This closes the first item of the to-build list and the last item of the review's
+"fix first" table.
+
+**What was built**
+
+- **Typed registration on the server.** A query, method or presence takes a Go struct.
+  Its JSON form is checked strictly before the function runs: an unknown, missing, null
+  or wrongly typed argument is refused with `bad_args` and names the field. A method
+  call with bad arguments is refused on its connection and never reaches the single
+  writer. The untyped registrations still work.
+- **Generated TypeScript.** `pbsync-server types` writes one `Schema` interface with
+  every query's arguments and rows, every method's arguments and result, and every
+  presence's arguments, info and state. Row types come from the trees the queries
+  return (found by running each query function over the possible role answers with
+  placeholder arguments) and from the collections' field types.
+- **Typed client.** The client is checked against `Schema`. Data is frozen, and a row
+  object keeps its identity until it changes, so views can skip unchanged parts.
+- **React hooks.** `useQuery`, `useMethod` (with pending and error state),
+  `usePresence` and `useStatus`. Components using the same query share one
+  subscription. Tested on React 19 and 18.
+- **Login helper.** Logs in through PocketBase, keeps the token, renews it at half of
+  its life and follows logins and logouts in other tabs.
+- **A React example** (`examples/react-helpdesk`): the demo's screens in React and
+  TypeScript against the generated types.
+
+**How it was checked**
+
+- Both Go suites (pure Go and C driver), the group-commit configuration and the race
+  detector on the new tests pass.
+- Client: 39 protocol and store tests, the type tests, and 24 hook tests on each of
+  React 19 and React 18 pass. Both browser tests pass (the React example with two
+  logged-in browsers, and the original demo page).
+- Joining the server and client halves turned up two things, both fixed: a hook test
+  that sent an argument the typed server now rightly refuses, and a crash-under-load
+  test whose calls now finish before its first injected crash was due.
+- Three deliberate breaks (unknown arguments accepted, validation skipped, client data
+  identity lost) each made tests fail. The two subagents reported 90 such checks
+  between them with one survivor, a guard that React 18 and later make unobservable.
+
+**What it costs in speed: nothing measurable**
+
+The build before (commit `e77ab6a`) against the build with the typed API, alternating,
+3 runs per cell (2 for 10,000 connections, 11 for the group-commit burst). All 62 runs
+completed with no failed call and no missing or misdirected delivery.
+
+| Measurement (C driver unless noted) | Before | After |
+|---|---|---|
+| One workspace per user, 500 users: burst, default flags | 1,898 writes/s | 1,873 writes/s |
+| Same: burst, group commit and prepared statements (11 rounds) | 4,035 writes/s | 3,899 writes/s |
+| Same: delivery p50 / p95 at 800 writes/s, group commit | 0.80 / 4.43 ms | 0.85 / 4.63 ms |
+| Same, pure Go: burst, group commit and prepared statements | 2,886 writes/s | 2,699 writes/s |
+| Shared workspace, 500 clients: delivery p50 / p95 | 3.90 / 6.25 ms | 4.05 / 6.61 ms |
+| Shared workspace, 500 clients: burst | 680 writes/s | 684 writes/s |
+| Shared workspace, 500 clients: all load at once | 0.44 s | 0.37 s |
+| 10,000 connections: delivery p50 / p95 at 200 writes/s | 1.09 / 1.48 ms | 1.06 / 1.46 ms |
+| 10,000 connections: connect and load | 3.5 s | 3.4 s |
+| 10,000 connections: memory | 550 MB | 528 MB |
+
+- **The group-commit burst needed more rounds.** After 3 rounds the new build's median
+  was 12% lower, but single runs of both builds fell into a fast mode (about 4,500
+  writes/s) or a slow one (about 3,700). Over 11 alternating rounds the ranges were
+  3,531–4,554 before and 3,698–4,570 after, and the new build was ahead in 9 rounds.
+- **The pure-Go cell has only 3 rounds** (2,726–2,978 before, 2,587–3,109 after), so a
+  cost of a few percent there is not excluded.
+- **Memory is about 2 MB higher at 500 idle clients.**
+- **The machine changed again.** This host reports a 2.30 GHz Xeon, and the unchanged
+  "before" binary gives 1,898 and 4,035 writes/s here against 1,319 and 2,934 the day
+  before. These figures line up with section 5.11, not with the headline numbers.
+- **Not measured:** refused calls under load, the generator's run time on a large API,
+  and the React hooks' rendering cost with large results.
+
+What is left open is listed in `BACKLOG.md` item 13. Raw results: `results-typed/`;
+script: `bench/build_run_matrix.sh` with `PART=fixes` and the variables named at its top.
+
 ## 6. Conclusions
 
 1. **The design works and is fast.** Server-defined queries, incremental maintenance and
@@ -723,12 +802,14 @@ jobs, HTTP rate limiting, logs and backups.
 
 ### What we still need to build, in order
 
-1. **Typed client and view bindings.** Generate TypeScript types for queries and methods
-   from the Go definitions; ship React hooks with pending and error state.
+1. **Typed client and view bindings.** Done on 29 December (section 5.14): queries,
+   methods and presence declare their arguments as Go structs, the server generates the
+   TypeScript types, and React hooks give data, pending and error state. Still to do:
+   bindings for other view libraries, and the items in `BACKLOG.md` item 13.
 2. **Auth glue.** Done on 28 December (section 5.12): the REST API is closed by default,
-   sockets end with their login, and crashes in user code are contained. Still to do: a
-   built-in current-user query; sign-up and profile changes as methods; token renewal in
-   the client bindings.
+   sockets end with their login, and crashes in user code are contained. Token renewal
+   was added with the login helper on 29 December. Still to do: a built-in current-user
+   query; sign-up and profile changes as methods.
 3. **Developer CLI.** One command for the dev loop; one for a single executable with the
    front end embedded.
 4. **Mutations, actions and background jobs.** Mutations are short transactions; actions
@@ -747,6 +828,9 @@ Not planned: scaling across several servers, and a package ecosystem of our own.
 | `PLAN.md` | Design, wire protocol, schema, benchmark definitions |
 | `server/` | The engine (`server/sync`) and the demo app |
 | `client/pbsync.js` | Dependency-free client and its tests |
+| `client/react.js`, `client/auth.js` | React hooks and the login helper, with type declarations |
+| `examples/react-helpdesk/` | The demo's screens as a React and TypeScript app |
+| `server/testdata/demo.gen.ts` | The demo's generated types |
 | `bench/` | Load harness, adapters for PocketBase and Meteor, run scripts |
 | `baselines/` | The Meteor app and seed script |
 | `writepath/` | Write-path investigation: timers, standalone engine tests, results |
@@ -757,6 +841,7 @@ Not planned: scaling across several servers, and a package ecosystem of our own.
 | `results-driver/` | Pure-Go against C driver |
 | `results-build/` | Old builds against new builds (27 December, different machine) |
 | `results-fixes/` | Before and after the review fixes (28 December) |
+| `results-typed/` | Before and after the typed API (29 December) |
 | `RESULTS.md` | Shorter results summary |
 | `BACKLOG.md` | Ideas deferred for later review, and suspected bugs found in the port branches |
 
