@@ -264,7 +264,11 @@ func TestLoopPanicUnderLoad(t *testing.T) {
 			}
 		}
 	}()
-	const writers, calls = 4, 40
+	// Each writer makes at least calls calls, and goes on until the loop has
+	// panicked twice: a fast configuration (group commit) would otherwise be
+	// done before the first panic is due.
+	const writers, calls, wantPanics = 4, 40, 2
+	var total atomic.Int64
 	var wg gosync.WaitGroup
 	for i := 1; i <= writers; i++ {
 		tok := ts.token(uid(i))
@@ -278,7 +282,10 @@ func TestLoopPanicUnderLoad(t *testing.T) {
 				}
 			}()
 			deadline := time.Now().Add(60 * time.Second)
-			for k := 0; k < calls; {
+			k := 0
+			defer func() { total.Add(int64(k)) }()
+			// decided after each ack, so that no call is left sent but unanswered
+			for more := true; more; {
 				if time.Now().After(deadline) {
 					t.Errorf("writer %d: call %d not answered", i, k)
 					return
@@ -320,6 +327,7 @@ func TestLoopPanicUnderLoad(t *testing.T) {
 						if a.ID == id {
 							acked = true
 							k++
+							more = k < calls || ts.eng.Stats().Panics < wantPanics
 						}
 					}
 				}
@@ -329,10 +337,10 @@ func TestLoopPanicUnderLoad(t *testing.T) {
 	wg.Wait()
 	close(stop)
 	hammer.Wait()
-	if n := countRows(t, ts, "SELECT count(*) FROM messages WHERE text LIKE 'load-%'", nil); n != writers*calls {
-		t.Errorf("%d messages, want %d", n, writers*calls)
+	if n, want := countRows(t, ts, "SELECT count(*) FROM messages WHERE text LIKE 'load-%'", nil), int(total.Load()); n != want || want < writers*calls {
+		t.Errorf("%d messages, want %d (at least %d)", n, want, writers*calls)
 	}
-	if n := ts.eng.Stats().Panics; n < 2 {
+	if n := ts.eng.Stats().Panics; n < wantPanics {
 		t.Errorf("only %d panics", n)
 	} else {
 		t.Logf("%d loop panics", n)

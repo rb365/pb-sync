@@ -79,8 +79,18 @@ type InboxRow = QueryRow<Schema, "inbox">;
 ```
 
 Names, arguments, rows, results, and presence info and state are checked. Without `<Schema>`
-everything works, loosely typed. The types describe what the server promised when the file was
-generated; nothing is checked at run time.
+everything works, loosely typed.
+
+The file is written by the server from its typed queries, methods and presence:
+
+```bash
+./pbsync-server types --dir ./pb_data --out src/pbsync.gen.ts
+```
+
+`serve --types <file>` rewrites it at each start. The types describe what the server promised
+when the file was generated. At run time the server checks what it receives (arguments that do
+not fit are refused with `bad_args`, a presence state with `bad_state`); the client does not
+check the rows it receives.
 
 ## React
 

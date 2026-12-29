@@ -396,7 +396,7 @@ and `inbox_last`, `... ?= conversation.workspace` on `messages` (list, view and 
 
 Demo queries and methods (in `demo.go`):
 
-- query `inbox {workspace}`: open conversations of the workspace, each with its latest message and that message's author. Requires role `agent` or `admin` on the workspace.
+- query `inbox {workspace, status?}`: the workspace's conversations with that status (`open` by default, or `closed`), each with its latest message and that message's author. Requires role `agent` or `admin` on the workspace.
 - query `conversation {conversation}`: the conversation, its latest 50 messages, each with author. Agents of its workspace see everything; a user with role `customer` on the conversation sees only `internal = false`.
 - presence `conversation {conversation}`: who has the conversation open; same access rule as the query, `info` is `{name}`, the demo UI sets the state `{typing}`
 - method `messages.send {conversation, text, internal}` (`internal` is optional)

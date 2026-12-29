@@ -12,6 +12,9 @@ engine. It is a new design:
 - **No optimistic updates.** Acks arrive in the same frame as the write's effects.
 - **Presence.** Who is in a room, plus a small state each member sets for itself such as
   "typing". It is kept in memory only, and a server-side function decides who may join.
+- **Typed end to end.** Queries and methods declare their arguments as Go structs, the
+  server writes a TypeScript file describing the whole API, and the client and the React
+  hooks are checked against it.
 
 ## Where to read
 
@@ -21,6 +24,8 @@ engine. It is a new design:
 | [`RESULTS.md`](RESULTS.md) | Shorter results summary |
 | [`PLAN.md`](PLAN.md) | Design, wire protocol, schema, benchmark definitions |
 | [`BACKLOG.md`](BACKLOG.md) | Ideas deferred for later review, and suspected bugs found in the port branches |
+| [`client/README.md`](client/README.md) | The client, the React hooks and the login helper |
+| [`examples/react-helpdesk/`](examples/react-helpdesk/) | The demo's screens as a React app |
 
 ## Headline numbers
 
@@ -64,6 +69,62 @@ build sets and why; a plain `go build -tags mattn` is refused on purpose.
 
 With `--group-commit`, a method can run twice, so methods must have no side effects
 outside their transaction.
+
+## Writing an app
+
+On the server, a query or method takes a struct. Arguments that do not fit it are refused
+with `bad_args` before the function runs, and a method call with bad arguments never
+reaches the database's single writer.
+
+```go
+type InboxArgs struct {
+    Workspace string `json:"workspace"`
+    Status    string `json:"status,omitempty"` // optional
+}
+
+pbsync.Query(eng, "inbox", func(c *pbsync.QueryCtx, a InboxArgs) (*pbsync.Node, error) {
+    if !c.HasRole(a.Workspace, "agent", "admin") {
+        return nil, pbsync.Forbidden("not an agent of this workspace")
+    }
+    return pbsync.From("conversations").Where("workspace", a.Workspace).
+        Fields("subject", "status", "updated").Node(), nil
+})
+
+pbsync.Method(eng, "messages.send", func(c *pbsync.MethodCtx, a SendArgs) (IDResult, error) { ... })
+```
+
+The server then describes its API as TypeScript. Row types come from the trees the
+queries return and the collections' field types:
+
+```bash
+cd server && ./pbsync-server types --dir ./pb_data --out ../examples/react-helpdesk/src/pbsync.gen.ts
+```
+
+`serve --types <file>` rewrites the file at each start instead. In React:
+
+```tsx
+import { createHooks } from "pbsync/react";
+import type { Schema } from "./pbsync.gen";
+export const { useQuery, useMethod, usePresence, useStatus } = createHooks<Schema>();
+
+function Inbox({ workspace }: { workspace: string }) {
+  const { data, ready, error } = useQuery("inbox", { workspace });
+  const send = useMethod("messages.send");
+  if (error) return <p>{error.message}</p>;
+  if (!ready) return <p>Loading…</p>;
+  return data.map((c) => (
+    <li key={c.id}>
+      {c.subject}
+      <button disabled={send.pending} onClick={() => send({ conversation: c.id, text: "On it" })}>Reply</button>
+    </li>
+  ));
+}
+```
+
+A misspelled query, a missing argument or an unknown field is a compile error. Components
+that use the same query share one subscription, and a row object keeps its identity until
+it changes, so `React.memo` works. `pbsync/auth` logs in through PocketBase and renews the
+token before it expires. Details are in [`client/README.md`](client/README.md).
 
 ## Access control
 
@@ -145,6 +206,22 @@ node --test client/test/*.test.mjs
 The client tests build and start a real server. The browser test of the demo,
 `node client/test/demo.e2e.mjs`, also needs Playwright.
 
+The type tests and the React hooks (on React 19 and 18) need packages from npm:
+
+```bash
+cd client && npm install && npm test
+```
+
+```bash
+cd examples/react-helpdesk && npm install && npm run build
+```
+
+After changing a demo query or method, refresh the generated types and their copies:
+
+```bash
+cd server && go test -run TestDemoTypes -update . && go generate .
+```
+
 ## Benchmarks
 
 ```bash
@@ -163,7 +240,8 @@ The run scripts expect the server at `bench/bin/pbsync-server`
 | Path | Contents |
 |---|---|
 | `server/` | The engine (`server/sync`) and the demo app |
-| `client/` | Dependency-free JavaScript client and its tests |
+| `client/` | Dependency-free JavaScript client, React hooks, login helper and their tests |
+| `examples/react-helpdesk/` | The demo's screens as a React and TypeScript app |
 | `bench/` | Load harness, adapters for PocketBase and Meteor, run scripts |
 | `baselines/` | The Meteor app and seed script used for comparison |
 | `writepath/` | Write-path investigation and standalone engine tests |

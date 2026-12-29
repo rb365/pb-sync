@@ -144,11 +144,10 @@ and profile changes, and a built-in current-user query. The demo has no sign-up 
 
 ### 12. Left open by the review fixes (28 December)
 
-- **Token renewal is the app's job.** The client has `setToken`, but nothing calls
-  PocketBase's refresh for it, and the demo does not renew at all. The client bindings
-  should refresh before expiry.
-- **A call that is unanswered when the socket ends with an `auth` error stays pending**
-  in the client; its promise never settles.
+- **Token renewal:** done on 29 December for apps that use `pbsync/auth`, which renews at
+  half of the token's life. The no-build demo page (`server/web`) still does not renew.
+- **A call that is unanswered when the socket ends with an `auth` error:** fixed on
+  29 December; it is rejected with code `auth` (or `closed`).
 - **Changing an auth collection's token secret** invalidates every token without
   changing a user row, so open sockets stay until their tokens expire.
 - **A repeatable engine crash loops.** If one subscription crashes engine code (not user
@@ -165,6 +164,48 @@ and profile changes, and a built-in current-user query. The demo has no sign-up 
 - **Not tested directly:** a panic in the heartbeat timer, in pruning, at connection
   start, or in the group writer outside a transaction. They use the same guard as the
   tested paths.
+
+### 13. Left open by the typed API and the React hooks (29 December)
+
+Server:
+
+- **Shapes the generator cannot see.** Row types are found by running each query function
+  over the possible role answers with placeholder arguments. A tree that depends on the
+  value of a string or number argument, or on data read with `Field` or `QueryRow`, is
+  not explored, and if another branch does return a tree there may be no warning. Such a
+  query needs `.Shape(...)`, and nothing checks a declared shape against the trees
+  returned at run time.
+- **Query arguments are decoded on the sync loop** at each resolve. A message can be up to
+  1 MiB, so a client can make the loop decode that much (see item 10). Not measured.
+- **No string unions in arguments.** Go types cannot express them, so `setStatus` takes
+  `status: string` and checks the value in code.
+- **`time.Time`, `[]byte` and recursive types** are refused in argument structs.
+
+Client and React:
+
+- **Data is frozen but typed as mutable.** `data.sort()` compiles and throws. Typing rows
+  and arrays as `readonly` would catch it at compile time.
+- **A query that ended with an error is asked again only on a new mount,** for example
+  after access is restored. The same holds for a presence that ended with `changed`.
+- **Each component that calls `usePresence` joins on its own.** Two components in the
+  same room are two members from one connection (see item 9).
+- **A laptop that sleeps past the token's expiry** logs the user out; renewal cannot run
+  while it sleeps.
+- **The token is in `localStorage` by default,** readable by any script on the page. The
+  storage is pluggable; an HttpOnly cookie would need server support.
+- **The package is linked with `file:`,** not published, so apps need `resolve.dedupe`
+  in Vite and `preserveSymlinks` in `tsconfig.json`.
+- **Each frame still walks all rows of the queries it touched** to rebuild the result,
+  now reusing unchanged objects. Not measured with large results.
+- **Not tested:** the "no state update after unmount" guard (React 18 and later ignore
+  such updates silently), and renewal on real token lifetimes (fake clock only).
+
+Developer workflow:
+
+- **No watch mode.** `serve --types` writes the types at start; a CLI that rebuilds the
+  server on change and runs the front-end dev server next to it is still to build.
+- **Sign-up, profile changes and a current-user query** are still missing (item 11); the
+  login helper returns the user record from login and renewal only.
 
 ## Features to build with the client bindings
 
