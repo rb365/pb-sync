@@ -25,5 +25,6 @@ pb_data/
 /.claude/
 # the Bun server's executable, and what its type test leaves behind when it is stopped
 /server-bun/pbsync-server-bun
+/server-bun/*.map
 /server-bun/test/tmp-*/
 *.cpuprofile
