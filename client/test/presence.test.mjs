@@ -56,7 +56,7 @@ test("presence between two clients", async () => {
 test("a refused join reports the error and ends the room", async () => {
   const a = connect({ url: srv.ws, token: await srv.login(1) });
   let got = null;
-  const room = a.presence("conversation", { conversation: "nope" }, {}, (members, err) => (got = { members, err }));
+  const room = a.presence("conversation", { conversation: "nope" }, { typing: false }, (members, err) => (got = { members, err }));
   await until("error", () => got);
   assert.equal(got.err.code, "not_found");
   assert.equal(got.members.size, 0);
@@ -75,30 +75,30 @@ test("rooms are joined again after a reconnect", async () => {
   }
   const a = connect({ url: srv.ws, token: await srv.login(1), WebSocket: WS });
   const b = connect({ url: srv.ws, token: await srv.login(2) });
-  const ra = a.presence("conversation", CONV, { n: 1 });
-  const left = a.presence("conversation", { conversation: "c00000000000002" }, {});
-  const rb = b.presence("conversation", CONV, {});
+  const ra = a.presence("conversation", CONV, { typing: false });
+  const left = a.presence("conversation", { conversation: "c00000000000002" }, { typing: false });
+  const rb = b.presence("conversation", CONV, { typing: false });
   await until("both", () => ra.members.size === 2 && rb.members.size === 2 && left.self);
-  ra.set({ n: 2 });
-  await until("state", () => other(rb).state.n === 2);
+  ra.set({ typing: true });
+  await until("state", () => other(rb).state.typing === true);
   const oldSelf = ra.self;
 
   sockets[0].close();
   await until("a gone", () => rb.members.size === 1);
-  rb.set({ here: true }); // a misses this
-  ra.set({ n: 3 }); // while offline
+  rb.set({ typing: true }); // a misses this
+  ra.set({ typing: false }); // while offline
   left.leave();
   await until("a back", () => rb.members.size === 2);
   assert.equal(sockets.length, 2);
-  assert.deepEqual(other(rb).state, { n: 3 });
+  assert.deepEqual(other(rb).state, { typing: false });
   await until("new snapshot", () => ra.self !== oldSelf);
   assert.equal(ra.members.size, 2);
   assert.ok(!ra.members.has(oldSelf));
-  assert.deepEqual(ra.members.get(ra.self).state, { n: 3 });
-  assert.deepEqual(other(ra).state, { here: true });
+  assert.deepEqual(ra.members.get(ra.self).state, { typing: false });
+  assert.deepEqual(other(ra).state, { typing: true });
 
   // the room left while offline was not joined again
-  const probe = b.presence("conversation", { conversation: "c00000000000002" }, {});
+  const probe = b.presence("conversation", { conversation: "c00000000000002" }, { typing: false });
   await until("probe", () => probe.self);
   assert.equal(probe.members.size, 1);
   a.close();

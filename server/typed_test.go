@@ -47,6 +47,11 @@ func (c *client) waitAck(id string) (a ack) {
 	return a
 }
 
+// WorkspaceArgs is the argument struct of this file's test queries.
+type WorkspaceArgs struct {
+	Workspace string `json:"workspace"`
+}
+
 func TestTypedMethod(t *testing.T) {
 	var runs atomic.Int32
 	ts := newTestServer(t, pbsync.Options{}, 2, 2, 1, func(e *pbsync.Engine) {
@@ -534,5 +539,50 @@ func TestTypeScriptOnARunningServer(t *testing.T) {
 		if again, _, err := ts.eng.TypeScript(); err != nil || string(again) != string(src) {
 			t.Fatalf("%v: the output is not stable", err)
 		}
+	}
+}
+
+// The demo's own presence checks its state: {typing: bool} and nothing else.
+// (The test server otherwise registers it unchecked, see newTestServer.)
+func TestDemoPresenceState(t *testing.T) {
+	ts := newTestServer(t, pbsync.Options{PresenceFlush: testFlush}, 2, 1, 1, func(e *pbsync.Engine) {
+		conversationPresence(e) // as registerDemo leaves it
+	})
+	a, b := dial(t, ts, uid(1)), dial(t, ts, uid(2))
+	a.send(pjoin("p", "conversation", cid(1), `{"typing":false}`))
+	a.wait("snapshot", func() bool { return a.presence["p"] != nil && a.presence["p"].members != nil })
+
+	for id, state := range map[string]string{"1": `"short"`, "2": `{}`, "3": `{"typing":"yes"}`, "4": `{"typing":true,"n":1}`, "5": `null`} {
+		b.send(pjoin(id, "conversation", cid(1), state))
+		b.waitErr(id, "bad_state")
+	}
+	b.send(pjoin("p", "conversation", cid(1), `{"typing":true}`))
+	b.wait("snapshot", func() bool { return b.presence["p"] != nil && b.presence["p"].members != nil })
+	bm := b.pres("p").self
+	a.waitMember("p", bm, "state", func(m mMember, _ bool) bool { return m.state == `{"typing":true}` })
+	b.send(pset("p", `{"typing":1}`))
+	b.waitErr("p", "bad_state")
+	a.waitGone("p", bm)
+}
+
+// The demo's inbox takes an optional status, checked by InboxArgs.Validate.
+func TestDemoInboxStatus(t *testing.T) {
+	ts := newTestServer(t, pbsync.Options{}, 1, 3, 1, nil)
+	c := dial(t, ts, uid(1))
+	const ws = ws1
+	if a := c.call("conversations.setStatus", map[string]any{"conversation": cid(2), "status": "closed"}); a.err != nil {
+		t.Fatalf("%+v", a.err)
+	}
+	rows := func(id string) int { return len(c.subs[id].levels[0]) }
+
+	c.subWait("open", "inbox", map[string]any{"workspace": ws})
+	c.subWait("open2", "inbox", map[string]any{"workspace": ws, "status": "open"})
+	c.subWait("closed", "inbox", map[string]any{"workspace": ws, "status": "closed"})
+	if rows("open") != 2 || rows("open2") != 2 || rows("closed") != 1 {
+		t.Fatalf("open %d, open2 %d, closed %d", rows("open"), rows("open2"), rows("closed"))
+	}
+	c.subWait("bad", "inbox", map[string]any{"workspace": ws, "status": "archived"})
+	if e := c.subs["bad"].err; e == nil || e.Code != "bad_args" || e.Message != `argument "status" must be "open" or "closed"` {
+		t.Fatalf("%+v", e)
 	}
 }

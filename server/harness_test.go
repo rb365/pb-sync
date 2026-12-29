@@ -67,6 +67,9 @@ func newTestServer(t *testing.T, opts pbsync.Options, agents, convs, msgs int, e
 	}
 	eng := pbsync.New(app, opts)
 	registerDemo(eng)
+	// The engine's presence tests use the demo's presence with states of their
+	// own (strings, numbers, 100 kB). TestDemoPresenceState covers the real one.
+	conversationPresence(eng).UncheckedState()
 	eng.Method("test.barrier", func(*pbsync.MethodCtx, pbsync.Args) (any, error) { return "ok", nil })
 	if extra != nil {
 		extra(eng)

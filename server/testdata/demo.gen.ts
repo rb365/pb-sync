@@ -19,7 +19,7 @@ export interface Schema {
         } | null;
       }>;
     } };
-    "inbox": { args: { workspace: string }; row: {
+    "inbox": { args: { workspace: string; status?: string }; row: {
       id: string;
       subject: string;
       status: "open" | "closed" | "";

@@ -29,6 +29,11 @@ import (
 // web/pbsync.js is a copy of ../client/pbsync.js (TestClientCopy checks they match).
 //go:generate cp ../client/pbsync.js web/pbsync.js
 
+// The React example's types are the demo's generated types (TestExampleTypes
+// checks they match; testdata/demo.gen.ts is refreshed with
+// go test -run TestDemoTypes -update .).
+//go:generate cp testdata/demo.gen.ts ../examples/react-helpdesk/src/pbsync.gen.ts
+
 //go:embed web
 var webFiles embed.FS
 

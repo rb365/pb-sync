@@ -21,7 +21,7 @@ const browser = await chromium.launch();
 const problems = [];
 try {
   const open = async (n) => {
-    const ctx = await browser.newContext({ viewport: { width: 1100, height: 700 } });
+    const ctx = await browser.newContext({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
     page.setDefaultTimeout(10000);
     page.on("pageerror", (e) => problems.push(`page ${n}: ${e}`));

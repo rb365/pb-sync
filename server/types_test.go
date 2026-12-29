@@ -66,6 +66,22 @@ func tsc(t *testing.T, file string) (out string, ok bool) {
 	return string(b), err == nil
 }
 
+// The React example must use the generated types, not a copy that has drifted
+// (go generate copies the file).
+func TestExampleTypes(t *testing.T) {
+	want, err := os.ReadFile(demoTypes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile("../examples/react-helpdesk/src/pbsync.gen.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatal("examples/react-helpdesk/src/pbsync.gen.ts differs from testdata/demo.gen.ts: run go generate")
+	}
+}
+
 func TestDemoTypesCompile(t *testing.T) {
 	if out, ok := tsc(t, demoTypes); !ok {
 		t.Fatal(out)

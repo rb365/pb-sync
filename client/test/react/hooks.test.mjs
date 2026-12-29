@@ -113,7 +113,7 @@ test("args are compared by value; components share a subscription until after th
   function One({ swap }) {
     renders++;
     // a new object every time, with another order of the fields
-    const q = useQuery("inbox", swap ? { extra: { a: 1, b: 2 }, workspace: WS1 } : { workspace: WS1, extra: { b: 2, a: 1 } });
+    const q = useQuery("inbox", swap ? { status: "open", workspace: WS1 } : { workspace: WS1, status: "open" });
     return q.ready ? "x" : "-";
   }
   function App() {
