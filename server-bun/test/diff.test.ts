@@ -2,99 +2,13 @@
 // batch, with roles and connections that come and go. After each batch the data
 // of every client must equal a plain evaluation of the query on the tables.
 import { expect, test } from "bun:test";
-import { conversations, messages, users, workspaces } from "../src/demo/app";
-import { AppError, forbidden, from, notFound, query, t, type QueryCtx } from "../src/pbsync";
-import { QueryCtx as Ctx } from "../src/pbsync/context";
-import type { Node } from "../src/pbsync/query";
-import { cmpText } from "../src/pbsync/subscription";
-import { cid, cleanUpAfterEach, start, uid, until, watch, WS1, WS2, type TestServer } from "./helpers";
+import { extras, testApp } from "./apps";
+import { cid, cleanUpAfterEach, start, uid, until, watch, WS1, WS2 } from "./helpers";
+import { dump, expected } from "./oracle";
 
 cleanUpAfterEach();
 
-const agent = (c: QueryCtx, ws: string) => {
-  if (!c.hasRole(ws, "agent", "admin")) throw forbidden("not an agent");
-};
-const name = from(users).fields("name");
-const ws = { ws: t.string() }, conv = { conversation: t.string() };
-
-const queries = {
-  "t.unlimited": query(ws, (c, a) => { // unlimited many, unordered, with a nested one
-    agent(c, a.ws);
-    return from(conversations).where("workspace", a.ws).fields("subject", "status")
-      .many("messages", "conversation", from(messages).fields("text", "internal").one("author", "author", name));
-  }),
-  "t.inbox1": query(ws, (c, a) => { // window of 1, and users at two levels
-    agent(c, a.ws);
-    return from(conversations).where("workspace", a.ws).where("status", "open").fields("subject").one("customer", "customer", name)
-      .many("last", "conversation", from(messages).fields("text").orderDesc("created").limit(1).one("author", "author", name));
-  }),
-  "t.conv": query(conv, (c, a) => { // window of 3; the tree depends on roles and on a looked-up field
-    const w = c.field(conversations, a.conversation, "workspace");
-    if (w === undefined) throw notFound("conversation");
-    let msgs = from(messages).fields("text", "internal", "author").orderDesc("created").limit(3).one("author", "author", name);
-    if (!c.hasRole(w, "agent", "admin")) {
-      if (!c.hasRole(a.conversation, "customer")) throw forbidden("no access");
-      msgs = msgs.where("internal", false);
-    }
-    return from(conversations).where("id", a.conversation).fields("subject", "status").many("messages", "conversation", msgs);
-  }),
-  "t.rootwin": query({}, (c) => { // windowed root, one under one, a "not" condition
-    agent(c, WS1);
-    return from(messages).where("internal", false).fields("text").orderDesc("created").limit(4).one("author", "author", name)
-      .one("conversation", "conversation", from(conversations).fields("subject").whereNot("status", "closed").one("customer", "customer", name));
-  }),
-  "t.rootkeyed": query(conv, (c, a) => { // windowed root with a routing key
-    agent(c, WS1);
-    return from(messages).where("conversation", a.conversation).fields("text").orderDesc("created").limit(2).one("author", "author", name);
-  }),
-  "t.two": query(ws, (c, a) => { // two levels of many, ascending
-    agent(c, a.ws);
-    return from(workspaces).where("id", a.ws).fields("name")
-      .many("conversations", "workspace", from(conversations).fields("subject", "status").order("subject")
-        .many("messages", "conversation", from(messages).fields("text").order("created").limit(2).one("author", "author", name)));
-  }),
-  "t.byauthor": query({ user: t.string() }, (c, a) => { // many through the author, unordered window
-    agent(c, WS1);
-    return from(users).where("id", a.user).fields("name")
-      .many("messages", "author", from(messages).fields("text").limit(2).one("conversation", "conversation", from(conversations).fields("subject")));
-  }),
-  "t.twice": query(ws, (c, a) => { // two levels with the same routing keys
-    agent(c, a.ws);
-    return from(conversations).where("workspace", a.ws).fields("subject").one("customer", "customer", name)
-      .many("first", "conversation", from(messages).fields("text").order("created").limit(1).one("author", "author", name))
-      .many("notes", "conversation", from(messages).where("internal", true).fields("text"));
-  }),
-};
-
-type Tables = Record<string, Record<string, any>[]>;
-
-function dump(s: TestServer): Tables {
-  const out: Tables = {};
-  for (const c of [users, workspaces, conversations, messages]) {
-    out[c.name] = s.db.all(`SELECT * FROM ${c.name}`);
-    for (const r of out[c.name]!) for (const k in r) if (["internal", "verified", "emailVisibility"].includes(k)) r[k] = r[k] !== 0;
-  }
-  return out;
-}
-
-/** Evaluates a tree the obvious way. */
-function oracle(n: Node, d: Tables, belongs: (r: any) => boolean = () => true): any[] {
-  let rows = d[n.table.name]!.filter((r) => belongs(r) && n.where.every((c) => (r[c.field] === c.value) !== c.not));
-  const cmp = (a: any, b: any) => (n.order ? cmpText(String(a[n.order]), String(b[n.order])) : 0) || cmpText(a.id, b.id);
-  rows.sort((a, b) => (n.desc ? -cmp(a, b) : cmp(a, b)));
-  if (n.limit) rows = rows.slice(0, n.limit);
-  return rows.map((r) => {
-    const o: any = { id: r.id };
-    for (const f of n.fields) o[f] = r[f];
-    if (n.order) o[n.order] = r[n.order];
-    for (const c of n.children) if (c.kind === "one") o[c.via] = r[c.via];
-    for (const c of n.children) {
-      const list = oracle(c, d, (x) => (c.kind === "one" ? x.id === r[c.via] : x[c.via] === r.id));
-      o[c.name] = c.kind === "one" ? list[0] ?? null : list;
-    }
-    return o;
-  });
-}
+const all = testApp(extras.diff).queries;
 
 function random(seed: number) {
   return (n: number) => {
@@ -106,7 +20,7 @@ function random(seed: number) {
 }
 
 async function run(seed: number, batches: number, groupCommit: number) {
-  const s = await start({ queries }, { engine: { poll: 0, verify: true, groupCommit } }, [6, 6, 5]);
+  const s = await start(extras.diff, { engine: { poll: 0, verify: true, groupCommit } }, [6, 6, 5]);
   const r = random(seed);
   const exec = (sql: string, ...args: any[]) => s.db.run(sql, ...args);
   exec("INSERT INTO workspaces (id, name) VALUES (?, 'Workspace 2')", WS2);
@@ -213,13 +127,7 @@ async function run(seed: number, batches: number, groupCommit: number) {
     await until("every subscription is answered", () => subs.every(({ w }) => w.state.ready || w.state.error));
     const d = dump(s);
     for (const sub of subs) {
-      let tree: any[] | null = null;
-      const def = { ...queries, inbox: null as any, conversation: null as any }[sub.q] ?? (await import("../src/demo/app")).app.queries[sub.q as "inbox"];
-      try {
-        tree = oracle(def.run(new Ctx(uid(sub.c + 1), s.db, "roles", new Map([users, workspaces, conversations, messages].map((c) => [c.name, c as any])), { track() {} }), sub.args).node, d);
-      } catch (e) {
-        if (!(e instanceof AppError)) throw e;
-      }
+      const tree = expected(s, all, d, sub.c + 1, sub.q, sub.args);
       const st = sub.w.state;
       const at = `seed ${seed}, batch ${b}, user ${sub.c + 1}, ${sub.q} ${JSON.stringify(sub.args)}`;
       if (!tree) {

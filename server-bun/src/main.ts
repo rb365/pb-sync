@@ -11,6 +11,9 @@ import { startServer } from "./pbsync";
 declare const BUILD_ID: string | undefined; // set by build.sh
 const build = typeof BUILD_ID === "string" ? BUILD_ID : "dev-" + Date.now();
 
+// In an executable all modules are one file at the root, and build.sh adds this one as another.
+const THREAD = new URL("./thread.ts", import.meta.url).href;
+
 const html = "text/html; charset=utf-8", js = "text/javascript; charset=utf-8";
 const files = {
   "/": { type: html, body: indexHtml as unknown as string },
@@ -21,11 +24,11 @@ const files = {
 
 const usage = `usage:
   pbsync-server-bun seed  --dir D [--agents 500] [--conversations 200] [--messages 100]
-  pbsync-server-bun serve --dir D [--http 127.0.0.1:8090] [--group-commit N] [--workers N] [--checkpoint-thread] [--origins a,b] [--verify] [--timing]
+  pbsync-server-bun serve --dir D [--http 127.0.0.1:8090] [--group-commit N] [--workers N] [--readers N] [--writer-thread] [--checkpoint-thread] [--origins a,b] [--verify] [--timing]
   both: [--bench-app], the app of bench/real*.go; seed: [--items 50] [--big-items 20000]`;
 
-const switches = new Set(["dev", "verify", "timing", "prepare", "raw-send", "checkpoint-thread", "bench-app"]); // flags that may stand without a value
-const known = new Set(["dir", "http", "group-commit", "origins", "verify", "timing", "agents", "conversations", "messages", "idle-timeout", "workers", "checkpoint-thread", "bench-app", "items", "big-items"]);
+const switches = new Set(["dev", "verify", "timing", "prepare", "raw-send", "checkpoint-thread", "bench-app", "writer-thread"]); // flags that may stand without a value
+const known = new Set(["dir", "http", "group-commit", "origins", "verify", "timing", "agents", "conversations", "messages", "idle-timeout", "workers", "checkpoint-thread", "readers", "writer-thread", "bench-app", "items", "big-items"]);
 
 function parseFlags(argv: string[]): Map<string, string> {
   const flags = new Map<string, string>();
@@ -62,6 +65,7 @@ async function main() {
   const origins = str("origins", "*").split(",");
   const server = await startServer(on("bench-app") ? benchApp : app, {
     dir, hostname, port: Number(port ?? 8090), build, files, origins: origins.includes("*") ? [] : origins, idleTimeout: num("idle-timeout", 45), workers: num("workers", 0), checkpointThread: on("checkpoint-thread"),
+    readers: num("readers", 0), writerThread: on("writer-thread"), appModule: { url: THREAD, app: on("bench-app") ? "bench" : "demo" },
     engine: {
       groupCommit: num("group-commit", 0), verify: on("verify"), timing: on("timing"),
       onVerifyFail(message) { // the flag exists to find bugs in the engine
@@ -71,7 +75,7 @@ async function main() {
     },
   });
   const ignored = [...flags.keys()].filter((k) => !known.has(k));
-  console.log(`pbsync: bun ${Bun.version}, build ${build}, http://${hostname}:${server.port}, group-commit=${num("group-commit", 0)}, workers=${num("workers", 0)}, checkpoint-thread=${on("checkpoint-thread")}` +
+  console.log(`pbsync: bun ${Bun.version}, build ${build}, http://${hostname}:${server.port}, group-commit=${num("group-commit", 0)}, workers=${num("workers", 0)}, readers=${num("readers", 0)}, writer-thread=${on("writer-thread")}, checkpoint-thread=${on("checkpoint-thread")}` +
     ` BUN_OPTIONS=${JSON.stringify(process.env.BUN_OPTIONS ?? "")} execArgv=${JSON.stringify(process.execArgv)}` +
     (ignored.length ? `; ignored flags: ${ignored.join(" ")}` : ""));
   const stop = async () => {

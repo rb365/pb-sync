@@ -3,7 +3,7 @@
 // take a long time, for the scenarios of bench/real*.go. Its twin for Go is
 // server/benchapp.go; the two must behave the same.
 import {
-  collection, dateString, defineApp, f, forbidden, from, method, notFound, openDatabase, query, t, AppError,
+  action, collection, dateString, defineApp, f, forbidden, from, method, notFound, openDatabase, query, t, AppError,
   type MethodCtx, type QueryCtx,
 } from "../pbsync";
 import { app, workspaces } from "./app";
@@ -95,6 +95,13 @@ const slow = (text: string, wait: (ms: number) => void) => method({ ms: t.intege
   return { id: ctx.insert(items, { text, pos: 0 }) };
 });
 
+/** Waits like bench.sleep, but as an action: outside the transaction. */
+const sleepAction = action({ ms: t.integer() }, async (ctx, a) => {
+  inRange("ms", a.ms, 0, MAX_SLOW_MS);
+  await Bun.sleep(a.ms);
+  return ctx.call<{ id: string }>("bench.sleep", { ms: 0 });
+});
+
 export const benchApp = defineApp({
   ...app,
   collections: [...app.collections, items],
@@ -103,6 +110,7 @@ export const benchApp = defineApp({
     ...app.methods, "items.add": add, "items.update": update, "items.remove": remove, "items.bulkAdd": bulkAdd,
     "bench.burn": slow("burn", burn), "bench.sleep": slow("sleep", (ms) => Bun.sleepSync(ms)),
   },
+  actions: { "bench.sleepAction": sleepAction },
 });
 
 /** After seed(): the items of the first workspace, and a workspace with many items in which every agent has the role agent. */

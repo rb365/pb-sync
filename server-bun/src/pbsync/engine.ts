@@ -1,17 +1,24 @@
-// The sync engine: runs methods in the one write connection, and keeps every
+// The sync engine: has methods run in the one write connection, and keeps every
 // subscription current from the change log. Everything here runs on one thread
 // and nothing waits, so a transaction or an iteration is never interleaved.
+// Two things can be done elsewhere: query functions and first loads (readers.ts),
+// and the calls with their transactions (writer.ts).
+import { Actions } from "./actions";
 import type { AppDef } from "./app";
 import { EXPIRED, REVOKED, type Accounts, type Login } from "./auth";
 import type { Collection } from "./collections";
-import { Conn, type ConnSub, type Frame, type Port } from "./conn";
-import { lookupKey, MethodCtx, QueryCtx, type Lookup } from "./context";
+import { Caller, storedCall, type Answer, type Call } from "./calls";
+import { Conn, type ConnSub, type Frame, type Pending, type Port } from "./conn";
+import { lookUp, lookupKey, QueryCtx, type Lookup } from "./context";
 import type { Db } from "./db";
 import { AppError, internal } from "./errors";
 import { Planner, PlanError, type Plan, type Row } from "./plan";
 import { Presence, type Admission } from "./presence";
-import { RoutingIndex, runFull, Subscription, type Entry } from "./subscription";
+import { unpackNode } from "./query";
+import type { JobReply, Readers, Resolved } from "./readers";
+import { joinChanges, RoutingIndex, runFull, Subscription, unpackState, type Entry } from "./subscription";
 import { Timing } from "./timing";
+import type { Writer } from "./writer";
 
 export interface EngineOptions {
   /** > 1: run up to this many waiting calls in one transaction. */
@@ -39,27 +46,36 @@ export interface ClientMsg {
   args?: unknown; since?: unknown; state?: unknown;
 }
 
-interface Call { c: Conn; id: string; name: string; args: unknown }
 interface Request { kind: "sub" | "unsub"; c: Conn; m: ClientMsg }
 /** Goes out with the next iteration, whose snapshot has everything committed before. */
 interface PendingAck { c: Conn; ack: string }
+/** A tree that a reader is reading, and who waits for it. from: the loop's position when it was asked. */
+interface Load { plan: Plan; from: number; waiting: Pending[] }
 
 const js = JSON.stringify;
 const text = (v: unknown) => (typeof v === "string" ? v : "");
-const errorJson = (e: AppError) => js({ code: e.code, message: e.message });
+const errorJson = (e: { code: string; message: string }) => js({ code: e.code, message: e.message });
 const ackResult = (id: string, result: string) => `{"id":${js(id)},"result":${result}}`;
-const ackError = (id: string, e: AppError) => `{"id":${js(id)},"error":${errorJson(e)}}`;
+const ackError = (id: string, e: { code: string; message: string }) => `{"id":${js(id)},"error":${errorJson(e)}}`;
 export const errMessage = (code: string, message: string) => js({ t: "err", code, message });
 
 /** Most values whose last change is remembered for resume; then older clients get a reset. */
 const MAX_CHANGED = 10_000;
 /** Sends a socket thread may be behind: about 5 ms of its work. */
 const MAX_BACKLOG = 1000;
+/** With readers: characters of first data sent in one iteration; the rest waits for the next, so that others get their turn. */
+const FIRST_DATA = 2 << 20;
+/** Data up to this size does not wait for its turn behind larger data. */
+const SMALL = 64 << 10;
+/** How often a query function runs again on a reader because something it depends on has changed meanwhile; then it runs here. */
+const MAX_TRIES = 3;
 
 export class Engine {
   readonly timing: Timing | null;
   readonly presence: Presence;
   panics = 0;
+  /** Trees from readers that had to be brought forward with entries of the log. */
+  bridged = 0;
   /** The log position the loop has processed. */
   pos = 0;
   onPosition: ((pos: number) => void) | null = null;
@@ -89,6 +105,14 @@ export class Engine {
   private timers: Timer[] = [];
   private pruning = false;
   private stopped = false;
+  private caller: Caller | null;
+  private actions: Actions;
+  // what readers are at, and what they have done since the last iteration
+  private loads = new Map<string, Load>(); // by Plan.key
+  private resolved: { p: Pending; r: JobReply | null }[] = [];
+  private loaded: { key: string; l: Load; r: JobReply | null }[] = [];
+  private kept: Subscription[] = []; // with keepReset
+  private ready: Pending[] = []; // have a plan, and get their data as soon as it is there
 
   // tracked lookups
   private watched = new Map<string, Map<string, number>>(); // table -> field -> position since when
@@ -98,10 +122,13 @@ export class Engine {
 
   constructor(
     private app: AppDef,
-    private write: Db,
+    /** null: a writer thread has it. */
+    write: Db | null,
     private read: Db,
     private accounts: Accounts,
     opts: Partial<EngineOptions> = {},
+    private readers: Readers | null = null,
+    private writer: Writer | null = null,
   ) {
     this.opts = { ...defaults, ...opts };
     this.timing = this.opts.timing ? new Timing() : null;
@@ -109,6 +136,23 @@ export class Engine {
     this.roles = app.roles?.name;
     this.planner = new Planner(this.tables);
     this.presence = new Presence(app.presence ?? {}, (c, name, args) => this.admit(c, name, args), (w, fn) => this.guard(w, fn));
+    this.caller = write && new Caller(app, write, this.timing, (where, e) => this.panicked(where, e));
+    this.actions = new Actions(app.actions ?? {}, app.methods, (j) => this.runCall(j), (id, user) => storedCall(this.read, id, user), (conn, id, result) =>
+      this.answer(typeof result === "string" ? { conn, id, result } : { conn, id, error: result }), (where, e) => this.clientError(where, e));
+    if (writer) {
+      writer.onReport = (r) => {
+        this.panics += r.panics;
+        if (r.timing) Object.assign(this.timing!, r.timing);
+        for (const a of r.answers) this.answer(a);
+        this.wake();
+      };
+      writer.onKiller = (j) => {
+        this.guard("the answer to a call that ended the writer", () => {
+          const stored = storedCall(this.read, j.id, j.user); // it may have ended after the commit
+          this.answer(typeof stored === "object" ? { conn: j.conn, id: j.id, result: stored.result } : { conn: j.conn, id: j.id, error: internal() });
+        });
+      };
+    }
   }
 
   start() {
@@ -124,6 +168,7 @@ export class Engine {
   stop() {
     this.stopped = true;
     this.timers.forEach(clearInterval);
+    this.actions.stop();
     for (const c of [...this.conns.values()]) this.drop(c, false);
   }
 
@@ -214,8 +259,8 @@ export class Engine {
     }
   }
 
-  /** Handles one message of a client, but auth. */
-  message(c: Conn, m: ClientMsg) {
+  /** Handles one message of a client, but auth. raw: the same, as it came. */
+  message(c: Conn, m: ClientMsg, raw: string) {
     if (c.closed) return;
     const id = text(m.id);
     switch (m.t) {
@@ -225,7 +270,7 @@ export class Engine {
         this.wake();
         break;
       case "call":
-        this.call({ c, id, name: text(m.m), args: m.args });
+        this.call({ conn: c.id, user: c.user, id, name: text(m.m), args: m.args, raw });
         break;
       case "pjoin":
         this.guard("presence", () => this.presence.join(c, id, text(m.p), m.args, m.state));
@@ -246,27 +291,18 @@ export class Engine {
 
   // ---- methods ----
   //
-  // On commit the same transaction has stored the result in _calls and put a
-  // '_call' marker into the log. The loop sends the ack when it reads the marker,
-  // in the frame that carries the transaction's effects. A call id seen before is
-  // answered with the stored result. Errors are answered without the log.
+  // Acks: see calls.ts. Errors and results stored before are answered without the
+  // log, but never before the next iteration, whose snapshot has their effects.
 
   private call(j: Call) {
-    const def = this.app.methods[j.name];
-    if (j.id === "") return this.ack(j.c, ackError("", new AppError("bad_request", "missing call id")));
-    if (!def || !Object.hasOwn(this.app.methods, j.name)) return this.ack(j.c, ackError(j.id, new AppError("not_found", "unknown method " + js(j.name))));
-    try {
-      j.args = def.parse(j.args); // before the write transaction
-    } catch (e) {
-      // It may have committed under an older version of the app, and its ack been lost.
-      const error = this.clientError("the argument check of method " + j.name, e);
-      this.guard("a refused call", () => {
-        const stored = this.storedCall(this.read, j);
-        if (typeof stored === "object") this.ack(j.c, ackResult(j.id, stored.result));
-        else this.ack(j.c, ackError(j.id, error));
-      });
-      return;
-    }
+    if (j.id === "") return this.answer({ conn: j.conn, id: "", error: new AppError("bad_request", "missing call id") });
+    if (this.actions.takes(j)) return this.actions.start(j);
+    if (!Object.hasOwn(this.app.methods, j.name)) return this.answer({ conn: j.conn, id: j.id, error: new AppError("not_found", "unknown method " + js(j.name)) });
+    this.runCall(j);
+  }
+
+  private runCall(j: Call) {
+    if (this.writer) return this.writer.call(j);
     if (this.opts.groupCommit <= 1) {
       this.runCalls([j]);
       this.wake();
@@ -288,89 +324,17 @@ export class Engine {
     if (this.draining) setImmediate(() => this.drain());
   }
 
-  private ack(c: Conn, ack: string) {
-    this.acks.push({ c, ack });
-    this.wake();
-  }
-
-  private storedCall(db: Db, j: Call): { result: string } | "none" | "conflict" {
-    const row = db.rows("SELECT user, result FROM _calls WHERE id = ?", j.id)[0];
-    if (!row) return "none";
-    return row[0] === j.c.user ? { result: row[1] as string } : "conflict";
-  }
-
-  /**
-   * Runs calls in one transaction, each in a savepoint of its own, so that one
-   * that fails takes back only its own writes and no method runs twice. (Only
-   * if the transaction itself breaks, for example because the disk is full, does
-   * each call run again alone.)
-   */
   private runCalls(batch: Call[]) {
-    const db = this.write, tm = this.timing;
-    const answers: PendingAck[] = [];
-    try {
-      db.run("BEGIN IMMEDIATE");
-      for (const j of batch) {
-        const a = this.runCall(j, batch.length > 1);
-        if (a) answers.push(a);
-      }
-      const t = tm ? performance.now() : 0;
-      db.run("COMMIT");
-      if (tm) {
-        const d = performance.now() - t;
-        tm.commit += d;
-        tm.commitMax = Math.max(tm.commitMax, d);
-        tm.transactions++;
-        tm.calls += batch.length;
-      }
-    } catch (e) {
-      if (db.raw.inTransaction) this.guard("rollback", () => db.run("ROLLBACK"));
-      if (batch.length > 1) {
-        for (const j of batch) this.runCalls([j]);
-        return;
-      }
-      const j = batch[0]!;
-      answers.push({ c: j.c, ack: ackError(j.id, this.clientError("method " + j.name, e)) });
-    }
-    for (const a of answers) this.acks.push(a);
+    for (const a of this.caller!.run(batch)) this.answer(a);
   }
 
-  /** Runs one call. What it returns is to be answered by ack; null: the loop finds the marker. */
-  private runCall(j: Call, savepoint: boolean): PendingAck | null {
-    const db = this.write, tm = this.timing;
-    const t0 = tm ? performance.now() : 0;
-    const stored = this.storedCall(db, j);
-    if (stored === "conflict") return { c: j.c, ack: ackError(j.id, new AppError("conflict", "call id used by another user")) };
-    if (stored !== "none") return { c: j.c, ack: ackResult(j.id, stored.result) };
-    if (savepoint) db.run("SAVEPOINT call");
-    const ctx = new MethodCtx(j.c.user, j.id, db, this.roles, this.tables);
-    let t1 = 0;
-    try {
-      t1 = tm ? performance.now() : 0;
-      const res = this.app.methods[j.name]!.run(ctx, j.args);
-      if (res instanceof Promise) {
-        res.catch(() => {});
-        throw new Error("a method must not be async: its transaction cannot wait");
-      }
-      ctx.close();
-      const t2 = tm ? performance.now() : 0;
-      const result = js(res) ?? "null";
-      const { lastInsertRowid: seq } = db.run(
-        "INSERT INTO _changes (tbl, rid, old, new) VALUES ('_call', ?, NULL, ?)", j.id, `{"conn":${j.c.id},"result":${result}}`);
-      db.run("INSERT INTO _calls (id, user, result, seq, created) VALUES (?, ?, ?, ?, ?)", j.id, j.c.user, result, seq as number, Date.now());
-      if (savepoint) db.run("RELEASE call");
-      if (tm) {
-        tm.methods += t2 - t1;
-        tm.bookkeeping += t1 - t0 + performance.now() - t2;
-      }
-      return null;
-    } catch (e) {
-      ctx.close();
-      if (!db.raw.inTransaction || !savepoint) throw e; // nothing left to go on with, or nothing else in it
-      db.run("ROLLBACK TO call");
-      db.run("RELEASE call");
-      return { c: j.c, ack: ackError(j.id, this.clientError("method " + j.name, e)) };
-    }
+  /** An answer that is not in the log. */
+  private answer(a: Answer) {
+    if (a.conn === 0) return this.actions.settle(a.id, a.result ?? new AppError(a.error!.code, a.error!.message));
+    const c = this.conns.get(a.conn);
+    if (!c) return;
+    this.acks.push({ c, ack: a.result !== undefined ? ackResult(a.id, a.result) : ackError(a.id, a.error!) });
+    this.wake();
   }
 
   // ---- the loop ----
@@ -410,8 +374,11 @@ export class Engine {
     return c.frame;
   }
 
-  private readEntries(): Entry[] {
-    const rows = this.read.rows("SELECT seq, tbl, rid, old, new FROM _changes WHERE seq > ? ORDER BY seq", this.pos);
+  /** The log after a position, or only what it has about some tables. */
+  private readEntries(after: number, tables?: string[]): Entry[] {
+    const rows = tables
+      ? this.read.rows("SELECT seq, tbl, rid, old, new FROM _changes WHERE seq > ? AND tbl IN (SELECT value FROM json_each(?)) ORDER BY seq", after, js(tables))
+      : this.read.rows("SELECT seq, tbl, rid, old, new FROM _changes WHERE seq > ? ORDER BY seq", after);
     return rows.map((v) => ({
       seq: v[0] as number, table: v[1] as string, id: v[2] as string,
       old: v[3] === null ? null : (JSON.parse(v[3] as string) as Row), new: v[4] === null ? null : (JSON.parse(v[4] as string) as Row),
@@ -427,7 +394,7 @@ export class Engine {
     let t1 = 0, t2 = 0, t3 = 0;
     try {
       this.read.run("BEGIN");
-      entries = this.readEntries(); // the first read fixes the snapshot
+      entries = this.readEntries(this.pos); // the first read fixes the snapshot
     } catch (e) { // nothing has changed yet: the next wake-up tries again
       if (this.read.raw.inTransaction) this.read.run("COMMIT");
       this.panicked("reading the log", e);
@@ -456,17 +423,20 @@ export class Engine {
         if (c.closed) continue;
         const id = text(m.id);
         if (kind === "sub") {
-          this.subscribe(c, { id, query: text(m.q), args: m.args }, pos, typeof m.since === "number" ? m.since : undefined, false);
+          const query = text(m.q), since = typeof m.since === "number" ? m.since : undefined;
+          if (this.readers && Object.hasOwn(this.app.queries, query)) this.ask({ c, id, query, args: m.args, since, at: 0, lookups: [], plan: null, tree: null, tries: 0 });
+          else this.subscribe(c, { id, query, args: m.args }, pos, since, false);
         } else {
+          c.pending.delete(id);
           const cs = c.subs.get(id);
           if (cs) this.detach(cs);
         }
       }
+      if (this.readers) this.takeResults(pos);
     } finally {
       this.read.run("COMMIT");
     }
-    for (const a of this.acks) if (!a.c.closed) this.frameOf(a.c).acks.push(a.ack);
-    this.acks = [];
+    this.sendAcks();
     if (tm) t3 = performance.now();
     this.onPosition?.(pos);
     this.sendFrames(pos);
@@ -481,6 +451,23 @@ export class Engine {
     if (roleUsers.size || changed.size) this.presence.recheck(roleUsers, changed);
   }
 
+  /**
+   * Puts the acks into the frames, except those of clients that are resuming a subscription
+   * on a reader: such a client still shows what it had before it lost its connection, and an
+   * ack must not come before its effects. A new subscription, which shows nothing yet, holds up none.
+   */
+  private sendAcks() {
+    const acks = this.acks;
+    this.acks = [];
+    for (const a of acks) {
+      if (a.c.closed) continue;
+      let resuming = false;
+      for (const p of a.c.pending.values()) resuming ||= p.since !== undefined;
+      if (resuming) this.acks.push(a);
+      else this.frameOf(a.c).acks.push(a.ack);
+    }
+  }
+
   /** Applies the entries to the subscriptions each is routed to, and puts their changes into frames. */
   private applyBatch(entries: Entry[], pos: number, roleUsers: Set<string>, changed: Map<string, string | undefined>) {
     if (entries.length === 0) return;
@@ -490,8 +477,9 @@ export class Engine {
     for (const e of entries) {
       if (e.table === "_call") {
         const { conn, result } = e.new as { conn: number; result: unknown };
+        if (conn === 0) this.actions.settle(e.id, js(result));
         const c = this.conns.get(conn);
-        if (c) this.frameOf(c).acks.push(ackResult(e.id, js(result)));
+        if (c) this.acks.push({ c, ack: ackResult(e.id, js(result)) });
         continue;
       }
       if (e.table === this.roles) {
@@ -526,7 +514,7 @@ export class Engine {
       if (!s.ch) continue;
       const ch = `[${s.ch}]`;
       s.ch = "";
-      s.reset = null;
+      s.reset = s.keepReset && s.reset !== null ? joinChanges(s.reset, ch) : null;
       s.ring.push({ seq: pos, ch });
       if (s.ring.length > this.opts.ring) s.ringBase = s.ring.shift()!.seq;
       let id = "", part = ""; // clients of a kind use the same ids, so most parts are the same string
@@ -596,7 +584,12 @@ export class Engine {
     this.roleSeq.clear();
     this.lookups.clear();
     this.changedAt.clear();
+    this.loads.clear();
+    this.resolved = [];
+    this.loaded = [];
+    this.ready = [];
     this.pos = this.floor = this.authSeq = this.forgot = this.lastSeq();
+    this.actions.recheck();
   }
 
   // ---- queries ----
@@ -633,35 +626,207 @@ export class Engine {
         this.setLookups(old, lookups);
         return;
       }
-      let s = this.subs.get(plan.key);
-      if (!s) {
-        s = new Subscription(plan, this.read, this.index, pos);
-        this.subs.set(plan.key, s);
-        s.idleSince = Date.now(); // until a user is added below
-        this.idle.add(s);
-      }
-      if (old) this.detach(old);
-      const cs: ConnSub = { c, id, query, args, s, lookups: [] };
-      c.subs.set(id, cs);
-      s.users.add(cs);
-      this.idle.delete(s);
-      this.setLookups(cs, lookups);
-      old = cs;
-      // Resume only if the ring covers (since, pos] and the client's data comes from the same
-      // tree: neither the user's roles nor the values looked up have changed since then.
-      if (since !== undefined && since > this.floor && since >= s.ringBase && since <= pos &&
-          (this.roleSeq.get(c.user) ?? 0) <= since && !this.changedSince(lookups, since, pos)) {
-        const missed = s.ring.filter((x) => x.seq > since).map((x) => x.ch.slice(1, -1)).join();
-        this.frameOf(c).subs.push(`{"id":${js(id)},"ch":[${missed}]}`);
-        return;
-      }
-      s.reset ??= runFull(this.read, plan).changes;
-      this.frameOf(c).subs.push(`{"id":${js(id)},"reset":true,"shape":${plan.shape.json},"ch":${s.reset}}`);
+      const s = this.subs.get(plan.key) ?? this.addSub(new Subscription(plan, this.read, this.index, pos));
+      old = this.attach(c, id, query, args, s, lookups);
+      const missed = this.missed(c, s, lookups, pos, since);
+      if (missed === null) s.reset ??= runFull(this.read, plan).changes;
+      this.sendData(old, missed);
     } catch (e) {
       const error = this.clientError("subscribing to " + query, e);
       if (old) this.detach(old);
       this.frameOf(c).subs.push(`{"id":${js(id)},"error":${errorJson(error)}}`);
     }
+  }
+
+  private addSub(s: Subscription): Subscription {
+    this.subs.set(s.plan.key, s);
+    s.idleSince = Date.now(); // until it gets a user
+    this.idle.add(s);
+    return s;
+  }
+
+  /** Makes a client a user of a shared subscription, in place of what it had under this id. */
+  private attach(c: Conn, id: string, query: string, args: unknown, s: Subscription, lookups: Lookup[]): ConnSub {
+    const old = c.subs.get(id);
+    if (old) this.detach(old);
+    const cs: ConnSub = { c, id, query, args, s, lookups: [] };
+    c.subs.set(id, cs);
+    s.users.add(cs);
+    this.idle.delete(s);
+    this.setLookups(cs, lookups);
+    return cs;
+  }
+
+  /**
+   * The changes a client at position since has missed; null: it needs a reset. The ring must
+   * cover (since, pos], and the client's data must come from the same tree: neither the user's
+   * roles nor the values looked up have changed since then.
+   */
+  private missed(c: Conn, s: Subscription, lookups: Lookup[], pos: number, since: number | undefined): string | null {
+    if (since === undefined || since <= this.floor || since < s.ringBase || since > pos ||
+        (this.roleSeq.get(c.user) ?? 0) > since || this.changedSince(lookups, since, pos)) return null;
+    return `[${s.ring.filter((x) => x.seq > since).map((x) => x.ch.slice(1, -1)).join()}]`;
+  }
+
+  private sendData(cs: ConnSub, missed: string | null) {
+    this.frameOf(cs.c).subs.push(missed !== null
+      ? `{"id":${js(cs.id)},"ch":${missed}}`
+      : `{"id":${js(cs.id)},"reset":true,"shape":${cs.s.plan.shape.json},"ch":${cs.s.reset}}`);
+  }
+
+  // ---- queries on readers (--readers) ----
+  //
+  // A client's subscription is pending while (1) a reader runs the query function,
+  // then (2) a reader reads the tree, unless it is held already. Both come back with
+  // the log position S of the snapshot they were made from, and are used in an
+  // iteration, after it has read the log. That iteration's snapshot was taken after
+  // the reader's, so its position P is never behind S, even if the loop was when the
+  // reader read. What happened in (S, P] is then made up for:
+  //  - the function's outcome counts only if neither the user's roles nor a value it
+  //    looked up has changed; else it runs again;
+  //  - the tree's state is brought forward with the log entries of (S, P], as one batch.
+  // From then on the subscription is like any other.
+
+  /** Has a reader run the query function of a pending subscription. */
+  private ask(p: Pending) {
+    p.c.pending.set(p.id, p);
+    p.plan = p.tree = null;
+    this.readers!.submit({ kind: "resolve", user: p.c.user, query: p.query, args: p.args }, (r) => {
+      this.resolved.push({ p, r });
+      this.wake();
+    });
+  }
+
+  /** Not when the client has unsubscribed, asked again with the same id, or gone. */
+  private waits = (p: Pending) => !p.c.closed && p.c.pending.get(p.id) === p;
+
+  /** Whether what the query function saw is still so at pos. */
+  private upToDate(p: Pending, pos: number): boolean {
+    if ((this.roleSeq.get(p.c.user) ?? 0) > p.at) return false;
+    return p.lookups.every(({ key, value }) => {
+      const a = key.indexOf("|"), b = key.indexOf("|", a + 1);
+      const table = key.slice(0, a), field = key.slice(a + 1, b);
+      this.track(table, field);
+      return p.at === pos || lookUp(this.read, this.tables.get(table)!, key.slice(b + 1), field).json === value;
+    });
+  }
+
+  /** Runs the function of a pending subscription again. */
+  private askAgain(p: Pending, pos: number) {
+    if (++p.tries < MAX_TRIES) return this.ask(p);
+    p.c.pending.delete(p.id);
+    this.subscribe(p.c, p, pos, p.since, false);
+  }
+
+  private refuse(p: Pending, error: string) {
+    p.c.pending.delete(p.id);
+    const old = p.c.subs.get(p.id);
+    if (old) this.detach(old);
+    this.frameOf(p.c).subs.push(`{"id":${js(p.id)},"error":${error}}`);
+  }
+
+  private takeResults(pos: number) {
+    const resolved = this.resolved, loaded = this.loaded;
+    this.resolved = [];
+    this.loaded = [];
+    for (const { p, r } of resolved) {
+      if (!this.waits(p)) continue;
+      if (!r) { // it has ended a reader twice
+        this.refuse(p, errorJson(internal()));
+        continue;
+      }
+      if (r.panic) this.panics++;
+      const { tree, lookups } = JSON.parse(r.data) as Resolved;
+      p.at = r.seq;
+      p.lookups = lookups;
+      if (!this.upToDate(p, pos)) this.askAgain(p, pos);
+      else if (r.error) this.refuse(p, r.error);
+      else {
+        p.plan = this.planner.plan(unpackNode(tree!, this.tables));
+        p.tree = tree;
+        this.ready.push(p);
+      }
+    }
+    for (const { key, l, r } of loaded) {
+      if (this.loads.get(key) !== l) continue; // from before a reset of the loop
+      this.loads.delete(key);
+      if (r?.panic) this.panics++;
+      if (!r || r.error) {
+        for (const p of l.waiting) if (this.waits(p)) this.refuse(p, r?.error || errorJson(internal()));
+        continue;
+      }
+      this.useLoad(l.plan, r, pos);
+      this.ready.push(...l.waiting);
+    }
+    this.serve(pos);
+  }
+
+  /** Brings a loaded tree to pos. If the loop holds the tree already, only its reset was wanted. */
+  private useLoad(plan: Plan, r: JobReply, pos: number) {
+    const held = this.subs.get(plan.key);
+    if (held && held.reset !== null) return;
+    const entries = r.seq < pos ? this.readEntries(r.seq, plan.tables()) : [];
+    if (held && entries.length === 0) {
+      held.reset = r.changes;
+      return;
+    }
+    if (entries.length) this.bridged++;
+    const full = { state: unpackState(plan, r.data), changes: r.changes };
+    if (held) held.reset = Subscription.caughtUp(plan, this.read, new RoutingIndex(), pos, full, entries).reset;
+    else this.addSub(Subscription.caughtUp(plan, this.read, this.index, pos, full, entries));
+  }
+
+  /** Attaches the pending subscriptions whose data is there, and has the data of the others loaded. */
+  private serve(pos: number) {
+    let size = 0;
+    const later: Pending[] = [];
+    for (const p of this.ready) {
+      if (!this.waits(p)) continue;
+      const { key } = p.plan!;
+      if (size >= FIRST_DATA && (this.subs.get(key)?.reset?.length ?? 0) > SMALL) {
+        later.push(p);
+        continue;
+      }
+      if (!this.upToDate(p, pos)) {
+        this.askAgain(p, pos);
+        continue;
+      }
+      const s = this.subs.get(key);
+      const missed = s ? this.missed(p.c, s, p.lookups, pos, p.since) : null;
+      if (!s || (missed === null && s.reset === null)) {
+        this.load(p, pos);
+        continue;
+      }
+      p.c.pending.delete(p.id);
+      this.sendData(this.attach(p.c, p.id, p.query, p.args, s, p.lookups), missed);
+      size += (missed ?? s.reset!).length;
+    }
+    this.ready = later;
+    for (const s of this.kept) s.keepReset = false;
+    this.kept = [];
+    if (this.ready.length === 0) return;
+    for (const p of this.ready) {
+      const s = this.subs.get(p.plan!.key);
+      if (!s || s.keepReset) continue;
+      s.keepReset = true;
+      this.kept.push(s);
+    }
+    this.wake();
+  }
+
+  private load(p: Pending, pos: number) {
+    const { key } = p.plan!;
+    const now = this.loads.get(key);
+    if (now) {
+      now.waiting.push(p);
+      return;
+    }
+    const l: Load = { plan: p.plan!, from: pos, waiting: [p] };
+    this.loads.set(key, l);
+    this.readers!.submit({ kind: "load", query: p.query, tree: p.tree! }, (r) => {
+      this.loaded.push({ key, l, r });
+      this.wake();
+    });
   }
 
   /** Ends a client subscription; a shared one that is not used any more is kept for a while. */
@@ -742,17 +907,14 @@ export class Engine {
   /** Deletes old log entries and calls in small steps, because everything else waits meanwhile. */
   private prune() {
     if (this.pruning) return;
+    let from = this.pos; // the oldest position a reader's result may still come from
+    for (const l of this.loads.values()) from = Math.min(from, l.from);
+    const upTo = from - this.opts.keepChanges, before = Date.now() - 24 * 3600_000;
+    if (this.writer) return this.writer.prune(upTo, before);
     this.pruning = true;
-    const upTo = this.pos - this.opts.keepChanges, before = Date.now() - 24 * 3600_000;
     const step = () => {
       let more = false;
-      if (!this.stopped) {
-        this.guard("prune", () => {
-          const a = upTo > 0 ? this.write.run("DELETE FROM _changes WHERE seq IN (SELECT seq FROM _changes WHERE seq <= ? ORDER BY seq LIMIT 500)", upTo).changes : 0;
-          const b = this.write.run("DELETE FROM _calls WHERE id IN (SELECT id FROM _calls WHERE created < ? LIMIT 500)", before).changes;
-          more = a > 0 || b > 0;
-        });
-      }
+      if (!this.stopped) this.guard("prune", () => (more = this.caller!.prune(upTo, before)));
       if (more) setTimeout(step, 5);
       else this.pruning = false;
     };

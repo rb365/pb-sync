@@ -9,7 +9,8 @@ that followed (section 5.12) and their cost in speed (section 5.13). Updated on
 29 December with the typed API, the generated TypeScript types and the React hooks
 (section 5.14), and with a second implementation of the server in TypeScript for Bun
 (section 5.15). Updated on 30 December with a thinner write path for the Go server
-(section 5.16). The benchmark sections otherwise describe the code as it was on
+(section 5.16) and with threads for the app's code and actions in the Bun server
+(section 5.18). The benchmark sections otherwise describe the code as it was on
 1 December.
 
 ## 1. Summary
@@ -1044,6 +1045,130 @@ Scripts and data: `bench/thin_run_matrix.sh`, `results-thin/` (`python3
 results-thin/table.py final`, `steps`, `pacing`, `review`; the small-machine runs are in
 `small/` and `review-small/` and print with `python3 results-real/table.py e1 <folder>`).
 
+### 5.18 Threads for the app's code, and actions, in the Bun server (30 December)
+
+On one thread a slow method or query stops everything in the Bun server: sockets, logins,
+deliveries (section 5.17). Go has goroutines for this. This section is what Bun can do
+instead. Short answer: one reader thread removes every stall that comes from slow queries
+and large first loads, for about 5 MB; a writer thread keeps HTTP, logins and new
+connections alive during a slow method; and work that only waits belongs in an action,
+which stalls nothing even on one thread. All three are off by default.
+
+**What was built** (`server-bun/README.md`, "Threads for the app's code" and "Actions")
+
+- **`--readers N`:** query functions and the first load of a tree run on N threads with
+  read-only connections. A reader returns the log position of the snapshot it read. The
+  engine uses the result in an iteration whose own snapshot is never older, replays the
+  log between the two onto the state, and runs the query function again if the user's
+  roles or a value it looked up changed in between.
+- **`--writer-thread`:** methods run on a thread that holds the only write connection.
+  Acks still come from the change log, in the frame with the call's effects. A writer that
+  ends is replaced and its unanswered calls are sent again, once each by their call ids.
+- **Actions:** `async` server functions for work that waits on something outside (a
+  payment, an e-mail, a language model). An action runs outside any transaction and writes
+  by calling methods; each step is stored, so a repeated action does not repeat a step that
+  had committed. Clients call it like a method.
+- **Threads load the app themselves,** because functions cannot cross threads. Module
+  variables are therefore not shared between methods and queries.
+
+**What other users see during a slow event** (1 CPU, 512 MB, medians of 6 events in 3
+rounds, ms)
+
+| Event | Measure | One thread | 1 reader | Writer thread | Both |
+|---|---|---|---|---|---|
+| A method that computes for 1 s | Longest delay of another write | 989 | 956 | 961 | 983 |
+| | Plain HTTP | 997 | 997 | 11 | 11 |
+| | Login | 1,000 | 1,001 | 12 | 12 |
+| | A new client's first data | 1,002 | 1,003 | 14 | 14 |
+| A query that computes for 200 ms | Longest delay of another write | 162 | 2.2 | 195 | 2.6 |
+| | Login | 198 | 12 | 197 | 13 |
+| | A new client's first data | 199 | 191 | 199 | 191 |
+| 50 clients open a list of 20,000 rows | Longest delay of another write | 440 | 9.5 | 443 | 15 |
+| | Login | 513 | 11 | 569 | 12 |
+| | A new client's first data | 671 | 146 | 626 | 148 |
+| | Peak memory, MB | 320 | 240 | 340 | 240 |
+| An action that waits for 2 s | Longest delay of another write | 6.9 | 2.7 | 3.3 | 3.8 |
+
+- **A slow method still holds up every other write,** exactly as in Go: SQLite has one
+  writer. The writer thread limits the damage to writes.
+- **With two readers** a new client's first data during the slow query takes 16 ms, not
+  191: a query known to be slow leaves one reader to the others.
+- **At 256 MB** the server with both threads went through every event without dying.
+
+**What it costs**
+
+| | One thread | 1 reader | 2 readers | Writer thread | Both |
+|---|---|---|---|---|---|
+| Memory without clients, MB | 36 | 41 | 45 | 41 | 45 |
+| Memory with 1,000 idle clients, MB | 59 | 67 | 75 | 63 | 71 |
+| Burst, group commit, writes/s | 5,700 | 5,756 | | 6,236 | 6,389 |
+| Burst in one shared workspace, writes/s | 1,555 | 1,418 | | 1,283 | 1,293 |
+| 800 writes/s: delivery p50, ms | 0.57 | 0.58 | | 0.77 | 0.76 |
+| 800 writes/s: server CPU, s | 5.56 | 5.65 | | 7.47 | 7.14 |
+
+A reader costs writes nothing measurable. The writer thread adds 0.2 ms to each write and
+about 30% CPU, and is 17% slower where every write goes to 500 clients. On 1 CPU with
+512 MB all four configurations kept up with 3,000 writes/s.
+
+**Re-run by the reviewer** (1 CPU, 512 MB, 2 events in 1 round; old build = commit
+`8675266`)
+
+| | One thread | 1 reader | Both |
+|---|---|---|---|
+| Method of 1 s: login, ms | 1,019 | 1,008 | 18 |
+| Query of 200 ms: longest delay of another write, ms | 202 | 4.5 | 3.6 |
+| 50 clients open the large list: longest delay of another write, ms | 566 | 12 | 41 |
+| Action waiting 2 s: longest delay of another write, ms | 5.3 | 2.9 | 3.0 |
+
+| 2 rounds | Old build | New, one thread | New, both threads |
+|---|---|---|---|
+| Burst, group commit, writes/s | 5,980 and 6,441 | 5,682 and 6,790 | 6,503 and 6,572 |
+| 800 writes/s: delivery p50, ms | 0.61 and 0.54 | 0.53 and 0.51 | 0.71 and 0.64 |
+| 800 writes/s: server CPU, s | 5.88 and 5.12 | 5.05 and 4.90 | 6.78 and 6.19 |
+
+The server with the threads off is not slower than before the change.
+
+**Checks**
+
+- **Tests:** the Bun suite (72 pass, 1 skipped for want of the React example's
+  dependencies) passes on one thread; with 2 readers and the writer; with a reader, the
+  writer, the checkpoint thread and group commit; and with a reader, the writer and 2
+  socket threads. The type check is clean. The 43 client protocol tests pass against the
+  executable with no flags, with a reader and the writer, with 2 readers, the writer,
+  group commit and the checkpoint thread, and with 2 socket threads, a reader and the
+  writer. The last combination had not been run by the author.
+- **Deliberate breaks:** 14 by the author, 13 caught; the one not caught (the log replayed
+  from before the reader's position) is harmless by design, because a batch may repeat
+  what the state already has. 4 by the reviewer, all caught: roles and looked-up values
+  not checked again, no catch-up of a load, a dead writer's calls forgotten, a repeated
+  action beginning twice.
+- **A real bug found by the differential test while building, and fixed:** a client that
+  resumed on a reader got its acks before the changes it had missed.
+- **No run** had a missing or misdirected delivery, a lost or doubled acknowledged write,
+  or a difference from a fresh load.
+
+**Limits**
+
+- **No time limit.** A method that never returns stops all writes for good; nothing limits
+  how long a query or an action runs, or how many actions run at once.
+- **A query that runs again after a change of roles or of a looked-up value stays on the
+  engine's thread,** because the client must not go on receiving data it may no longer
+  see. A slow one stalls there. So do presence functions.
+- **An action is not exactly once.** If the server ends in the middle, the client's call
+  is sent again and the action runs again from its start; steps that had committed are not
+  repeated, but what it did outside may happen twice. It has an id to pass on as an
+  idempotency key.
+- **A new subscription's first data may come after an ack** whose effects it includes.
+- **Actions and these threads exist in the Bun server only.**
+
+Recommended by the author: `--readers 1` on a small machine, and `--writer-thread` too
+where methods can be slow and cannot be made fast or into actions. Open items are in
+`BACKLOG.md` item 18.
+
+Scripts and data: `bench/threads_run_matrix.sh`, `results-threads/` (`python3
+results-threads/table.py stall memory cost rate checks`; the reviewer's runs with `--dir
+results-threads/review`).
+
 ## 6. Conclusions
 
 1. **The design works and is fast.** Server-defined queries, incremental maintenance and
@@ -1131,6 +1256,8 @@ jobs, HTTP rate limiting, logs and backups.
    front end embedded.
 4. **Mutations, actions and background jobs.** Mutations are short transactions; actions
    run outside the writer and may call external services; add a time budget on mutations.
+   Actions exist in the Bun server since 30 December (section 5.18), not in the Go
+   server. Time budgets and background jobs are not built in either.
 5. **Query features.** Pagination, counts, more operators.
 6. **Ephemeral messages.** Presence (who is here, typing) was added on 27 December.
    One-off broadcasts that are not state, such as a stream of cursor positions, are not
@@ -1162,6 +1289,7 @@ Not planned: scaling across several servers, and a package ecosystem of our own.
 | `server-bun/` | The server in TypeScript for Bun: engine, demo app, tests, its own README |
 | `bench/bun_run_matrix.sh`, `results-bun/` | Go against Bun (29 December); `results-bun/table.py` prints the tables |
 | `bench/thin_run_matrix.sh`, `results-thin/` | The Go server's thinner write path against the server before it and Bun (30 December); `results-thin/table.py` prints the tables |
+| `bench/threads_run_matrix.sh`, `results-threads/` | The Bun server with reader and writer threads against one thread (30 December); `results-threads/table.py` prints the tables |
 | `RESULTS.md` | Shorter results summary |
 | `BACKLOG.md` | Ideas deferred for later review, and suspected bugs found in the port branches |
 

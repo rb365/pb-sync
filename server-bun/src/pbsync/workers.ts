@@ -103,7 +103,7 @@ export async function startWorkers(n: number, app: AppDef, dir: string, secret: 
         return;
       }
       const c = wp.conns.get(id!)!;
-      if (op === Op.Message) engine.message(c, JSON.parse(text));
+      if (op === Op.Message) engine.message(c, JSON.parse(text), text);
       else if (op === Op.Renew) engine.renew(c, JSON.parse(text) as Login);
       else if (op === Op.Expel) engine.expel(c, text);
       else if (op === Op.Gone) {

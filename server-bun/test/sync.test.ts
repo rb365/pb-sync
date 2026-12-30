@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { conversations, messages, roles, users } from "../src/demo/app";
-import { badRequest, forbidden, from, method, notFound, presence, query, t, type MethodCtx } from "../src/pbsync";
+import { roles } from "../src/demo/app";
 import { Db } from "../src/pbsync/db";
 import { PRESENCE } from "../src/pbsync/presence";
-import { cid, cleanUpAfterEach, quiet, Raw, sleep, start, uid, until, watch, WS1 } from "./helpers";
+import { extras } from "./apps";
+import { cid, cleanUpAfterEach, logFile, quiet, Raw, sleep, start, uid, until, watch, WS1 } from "./helpers";
 
 cleanUpAfterEach();
 
@@ -17,7 +17,7 @@ const sendCall = (r: Raw, id: string, text: string, conversation = cid(1)) =>
 
 for (const groupCommit of [0, 32]) {
   test(`exactly once, group commit ${groupCommit}`, async () => {
-    const s = await start({}, { engine: { groupCommit } });
+    const s = await start(extras.none, { engine: { groupCommit } });
     const a = await s.raw(1), b = await s.raw(2);
     const before = count(s, "messages");
     sendCall(a, "call-1", "once");
@@ -41,7 +41,7 @@ for (const groupCommit of [0, 32]) {
   });
 
   test(`the ack comes with the effects, group commit ${groupCommit}`, async () => {
-    const s = await start({}, { engine: { groupCommit } });
+    const s = await start(extras.none, { engine: { groupCommit } });
     const a = await s.raw(1), b = await s.raw(2);
     for (const r of [a, b]) {
       r.send({ t: "sub", id: "s", q: "conversation", args: { conversation: cid(1) } });
@@ -58,30 +58,21 @@ for (const groupCommit of [0, 32]) {
 }
 
 test("a failed call in a group takes back only its own writes, and runs once", async () => {
-  const runs: string[] = [];
-  const s = await start({
-    methods: {
-      "t.write": method({ text: t.string(), fail: t.boolean() }, (ctx, a) => {
-        runs.push(a.text);
-        const id = ctx.insert(messages, { conversation: cid(1), author: ctx.user, text: a.text });
-        if (a.fail) throw badRequest("no");
-        return { id };
-      }),
-    },
-  }, { engine: { groupCommit: 32, timing: true } });
+  const log = logFile();
+  const s = await start(extras.calls, { engine: { groupCommit: 32, timing: true } });
   const r = await s.raw(1);
-  for (let i = 0; i < 10; i++) r.send({ t: "call", id: "g" + i, m: "t.write", args: { text: "g" + i, fail: i % 3 === 0 } });
+  for (let i = 0; i < 10; i++) r.send({ t: "call", id: "g" + i, m: "t.write", args: { text: "g" + i, fail: i % 3 === 0, log: log.path } });
   for (let i = 0; i < 10; i++) {
     await until("answer " + i, () => r.log.some((m) => m.acks?.some((a: any) => a.id === "g" + i)));
   }
   expect(count(s, "messages", "text GLOB 'g*'")).toBe(6);
-  expect(runs).toHaveLength(10);
+  expect(log.lines()).toHaveLength(10);
   expect(s.engine.timing!.transactions).toBeLessThan(10);
   expect(count(s, "_calls", "id GLOB 'g*'")).toBe(6);
 });
 
 test("many calls at once: every one is answered and written once", async () => {
-  const s = await start({}, { engine: { groupCommit: 8 } });
+  const s = await start(extras.none, { engine: { groupCommit: 8 } });
   const cs = [1, 2, 3, 4].map((n) => s.client(n));
   const before = count(s, "messages");
   const ids = await Promise.all(Array.from({ length: 400 }, (_, i) =>
@@ -91,21 +82,7 @@ test("many calls at once: every one is answered and written once", async () => {
 });
 
 test("what a method throws, and async methods", async () => {
-  let kept: MethodCtx | null = null;
-  const s = await start({
-    methods: {
-      "t.crash": method({}, (ctx) => {
-        ctx.insert(messages, { conversation: cid(1), author: ctx.user, text: "lost" });
-        throw new Error("secret detail");
-      }),
-      // @ts-expect-error: refused by the types, too
-      "t.async": method({}, async (ctx) => {
-        ctx.insert(messages, { conversation: cid(1), author: ctx.user, text: "lost" });
-      }),
-      "t.keep": method({}, (ctx) => void (kept = ctx)),
-      "t.bad": method({ v: t.record(t.any()) }, (ctx, a) => ctx.insert(messages, a.v as any)),
-    },
-  });
+  const s = await start(extras.calls);
   const c = s.client(1);
   const before = count(s, "messages");
   await quiet(async () => {
@@ -114,7 +91,7 @@ test("what a method throws, and async methods", async () => {
   });
   expect(s.engine.panics).toBe(2);
   await c.call("t.keep");
-  expect(() => kept!.insert(messages, {})).toThrow("the method has ended");
+  expect(await c.call("t.useKept")).toContain("the method has ended");
   for (const v of [{ author: "nobody" }, { internal: "yes" }, { text: "x".repeat(5001) }, { id: "Bad id" }]) {
     expect(await c.call("t.bad", { v }).catch((e) => e.code)).toBe("invalid");
   }
@@ -146,7 +123,7 @@ test("a refused call that had committed is answered with its result", async () =
 // ---- resume ----
 
 test("resume with since: what was missed, or a reset", async () => {
-  const s = await start({}, { engine: { ring: 4 } });
+  const s = await start(extras.none, { engine: { ring: 4 } });
   const a = await s.raw(1), w = s.client(2);
   const sub = { t: "sub", id: "s", q: "conversation", args: { conversation: cid(1) } };
   a.send(sub);
@@ -206,7 +183,7 @@ test("no resume across a change of roles or of a looked-up value", async () => {
 });
 
 test("subscriptions are shared, and dropped after the grace time", async () => {
-  const s = await start({}, { engine: { grace: 50, sweepEvery: 20 } });
+  const s = await start(extras.none, { engine: { grace: 50, sweepEvery: 20 } });
   const cs = [1, 2, 3].map((n) => s.client(n));
   const ws = cs.map((c) => watch(c, "inbox", { workspace: WS1 }));
   await until("ready", () => ws.every((w) => w.state.ready));
@@ -237,32 +214,22 @@ test("a revoked role ends the subscription; a granted one changes the tree", asy
 });
 
 test("a looked-up value that changes runs the query again; other changes do not", async () => {
-  let runs = 0;
-  const s = await start({
-    queries: {
-      "t.look": query({ id: t.string() }, (ctx, a) => {
-        runs++;
-        const status = ctx.field(conversations, a.id, "status");
-        if (status === undefined) throw notFound("conversation");
-        if (status === "closed") throw forbidden("closed");
-        return from(conversations).where("id", a.id).fields("subject");
-      }),
-    },
-  });
+  const log = logFile();
+  const s = await start(extras.queries);
   const c = s.client(1);
-  const w = watch(c, "t.look", { id: cid(1) });
+  const w = watch(c, "t.look", { id: cid(1), log: log.path });
   await until("ready", () => w.state.ready);
   s.db.run("UPDATE conversations SET subject = 'other' WHERE id = ?", cid(1));
   s.db.run("UPDATE conversations SET status = 'closed' WHERE id = ?", cid(2));
   await until("subject", () => w.state.data?.[0].subject === "other");
-  expect(runs).toBe(1);
+  expect(log.lines()).toHaveLength(1);
   await c.call("conversations.setStatus", { conversation: cid(1), status: "closed" });
   expect(w.state.error).toEqual({ code: "forbidden", message: "closed" });
-  expect(runs).toBe(2);
+  expect(log.lines()).toHaveLength(2);
 });
 
 test("logins end: expiry, a new token key, a deleted user", async () => {
-  const s = await start({}, { engine: { sweepEvery: 50 } });
+  const s = await start(extras.none, { engine: { sweepEvery: 50 } });
   const short = new Raw(s.url);
   await short.opened;
   short.send({ t: "auth", token: s.token(1, 1) });
@@ -287,7 +254,7 @@ test("logins end: expiry, a new token key, a deleted user", async () => {
 });
 
 test("a token can be renewed, but not for another user", async () => {
-  const s = await start({}, { engine: { sweepEvery: 50 } });
+  const s = await start(extras.none, { engine: { sweepEvery: 50 } });
   const r = new Raw(s.url);
   await r.opened;
   r.send({ t: "auth", token: s.token(1, 2) });
@@ -301,7 +268,7 @@ test("a token can be renewed, but not for another user", async () => {
 });
 
 test("login, refresh, and a new password", async () => {
-  const s = await start({ methods: { "t.password": method({ p: t.string() }, (ctx, a) => ctx.setPassword(users, ctx.user, a.p)) } });
+  const s = await start(extras.calls);
   const api = `http://127.0.0.1:${s.port}/api/collections/users/`;
   const post = async (path: string, body: any, token?: string) => {
     const r = await fetch(api + path, { method: "POST", body: JSON.stringify(body), headers: token ? { authorization: token } : {} });
@@ -331,7 +298,7 @@ test("login, refresh, and a new password", async () => {
 });
 
 test("origins", async () => {
-  const s = await start({}, { origins: ["https://app.example"] });
+  const s = await start(extras.none, { origins: ["https://app.example"] });
   const dial = async (origin?: string) => {
     const r = new Raw(s.url, origin ? { headers: { origin } } : undefined);
     return r.opened.then(() => (r.ws.close(), true), () => false);
@@ -369,7 +336,7 @@ test("protocol errors", async () => {
 });
 
 test("a silent connection is dropped, a live one is kept by pings", async () => {
-  const s = await start({}, { idleTimeout: 8 });
+  const s = await start(extras.none, { idleTimeout: 8 });
   const live = await s.raw(1);
   const net = await import("node:net");
   const dead = net.connect(s.port, "127.0.0.1"); // never answers a ping
@@ -384,7 +351,7 @@ test("a silent connection is dropped, a live one is kept by pings", async () => 
 }, 30_000);
 
 test("a client that does not read is closed, and others go on", async () => {
-  const s = await start({ methods: { "t.big": method({ n: t.integer() }, (ctx, a) => { ctx.update(conversations, cid(1), { subject: String(a.n).padEnd(4900, "x") }); }) } });
+  const s = await start(extras.calls);
   const net = await import("node:net");
   const slow = net.connect(s.port, "127.0.0.1");
   slow.on("error", () => {});
@@ -410,7 +377,7 @@ test("a client that does not read is closed, and others go on", async () => {
 // ---- containment and housekeeping ----
 
 test("a query that throws costs one subscription", async () => {
-  const s = await start({ queries: { "t.crash": query({}, () => { throw new TypeError("secret"); }), "t.plan": query({}, () => from(messages).limit(-1)) } });
+  const s = await start(extras.queries);
   const c = s.client(1);
   const ok = watch(c, "inbox", { workspace: WS1 }), bad = watch(c, "t.crash", {}), plan = watch(c, "t.plan", {});
   await quiet(() => until("answers", () => ok.state.ready && bad.state.error && plan.state.error));
@@ -434,7 +401,7 @@ test("an error in the loop: everybody reconnects and nothing is lost", async () 
 });
 
 test("the log is pruned behind the loop", async () => {
-  const s = await start({}, { engine: { keepChanges: 100, pruneEvery: 50 } });
+  const s = await start(extras.none, { engine: { keepChanges: 100, pruneEvery: 50 } });
   s.db.run("INSERT INTO _calls (id, user, result, seq, created) VALUES ('ancient', 'u', 'null', 1, 1)");
   s.db.raw.transaction(() => {
     for (let i = 0; i < 2000; i++) s.db.run("UPDATE conversations SET subject = ? WHERE id = ?", "s" + i, cid(1));
@@ -450,7 +417,7 @@ test("a restart keeps the data and the tokens", async () => {
   const token = s.token(1);
   c.close();
   await s.stop();
-  const s2 = await start({}, { dir: s.dir });
+  const s2 = await start(extras.none, { dir: s.dir });
   const r = new Raw(s2.url);
   await r.opened;
   r.send({ t: "auth", token });
@@ -484,9 +451,7 @@ test("presence: join, state, leave; nothing is stored", async () => {
 });
 
 test("presence: errors, and the end of access", async () => {
-  const s = await start({
-    presence: { "t.crash": presence({ args: {}, state: {}, join: () => { throw new Error("secret"); } }) },
-  });
+  const s = await start(extras.queries);
   const r = await s.raw(2);
   const join = async (m0: any) => {
     r.send({ t: "pjoin", id: "p", p: "conversation", args: room, state: { typing: false }, ...m0 });
@@ -545,7 +510,7 @@ test("the demo's methods", async () => {
 });
 
 test("a socket thread that ends is replaced, and its clients come back", async () => {
-  const s = await start({}, { workers: 2 });
+  const s = await start(extras.none, { workers: 2 });
   const cs = Array.from({ length: 12 }, (_, i) => s.client(1 + (i % 5)));
   const ws = cs.map((c) => watch(c, "inbox", { workspace: WS1 }));
   await until("ready", () => ws.every((w) => w.state.ready));
@@ -563,7 +528,7 @@ test("a socket thread that ends is replaced, and its clients come back", async (
 }, 20_000);
 
 test("checkpoints on their own thread: the log stays short, and everything is written", async () => {
-  const s = await start({}, { checkpointThread: true, engine: { groupCommit: 32 } });
+  const s = await start(extras.none, { checkpointThread: true, engine: { groupCommit: 32 } });
   const wal = join(s.dir, "data.db-wal");
   const c = s.client(1);
   await c.call("t.noop");

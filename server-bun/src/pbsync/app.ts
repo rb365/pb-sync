@@ -1,6 +1,7 @@
 // What an application is made of, and the types clients derive from it.
 import { parser, type Infer, type Shape } from "./args";
 import type { Collection } from "./collections";
+import type { ActionCtx } from "./actions";
 import type { MethodCtx, QueryCtx } from "./context";
 import type { Query } from "./query";
 
@@ -23,6 +24,13 @@ export interface MethodDef<Args = any, Result = any> {
   /** Checks the arguments; throws bad_args. */
   parse(raw: unknown): Args;
   run(ctx: MethodCtx, args: Args): unknown;
+}
+export interface ActionDef<Args = any, Result = any> {
+  kind: "action";
+  _args?: Args;
+  _result?: Result;
+  parse(raw: unknown): Args;
+  run(ctx: ActionCtx, args: Args): unknown;
 }
 export interface PresenceDef<Args = any, Info = any, State = any> {
   kind: "presence";
@@ -51,6 +59,17 @@ export function method<const S extends Shape, R>(
   return { kind: "method", parse: argsParser(args), run: fn as (ctx: MethodCtx, args: Infer<S>) => unknown };
 }
 
+/**
+ * Work that waits for something outside, such as a payment service or an email: may be
+ * async, runs outside any transaction, and writes by calling methods. It is not exactly
+ * once: if the server ends meanwhile, it runs again when the client asks again.
+ */
+export function action<const S extends Shape, R>(
+  args: S, fn: (ctx: ActionCtx, args: Infer<S>) => R,
+): ActionDef<Infer<S>, Json<Awaited<R>>> {
+  return { kind: "action", parse: argsParser(args), run: fn as (ctx: ActionCtx, args: Infer<S>) => unknown };
+}
+
 /** Who is in a room: checks access, names the room and what the others see about the member. */
 export function presence<const S extends Shape, const St extends Shape, I>(
   def: { args: S; state: St; join: (ctx: QueryCtx, args: Infer<S>) => { key: string; info: I } },
@@ -72,6 +91,8 @@ export interface AppDef {
   views?: Record<string, string>;
   queries: Record<string, QueryDef>;
   methods: Record<string, MethodDef>;
+  /** Clients call them like methods, so no name may be in both. */
+  actions?: Record<string, ActionDef>;
   presence?: Record<string, PresenceDef>;
 }
 
@@ -79,10 +100,15 @@ export function defineApp<const A extends AppDef>(app: A): A {
   return app;
 }
 
+/** Actions are among the methods for clients. */
+type ActionsOf<A> = A extends Record<string, ActionDef>
+  ? { -readonly [K in keyof A]: A[K] extends ActionDef<infer Args, infer R> ? { args: Args; result: R } : never }
+  : unknown;
+
 /** The interface the client is typed with: createHooks<SchemaOf<typeof app>>(). */
 export type SchemaOf<A extends AppDef> = {
   queries: { -readonly [K in keyof A["queries"]]: A["queries"][K] extends QueryDef<infer Args, infer Row> ? { args: Args; row: Flat<Row> } : never };
-  methods: { -readonly [K in keyof A["methods"]]: A["methods"][K] extends MethodDef<infer Args, infer R> ? { args: Args; result: R } : never };
+  methods: { -readonly [K in keyof A["methods"]]: A["methods"][K] extends MethodDef<infer Args, infer R> ? { args: Args; result: R } : never } & ActionsOf<A["actions"]>;
   presence: A["presence"] extends Record<string, PresenceDef>
     ? { -readonly [K in keyof A["presence"]]: A["presence"][K] extends PresenceDef<infer Args, infer I, infer S> ? { args: Args; info: I; state: S } : never }
     : {};

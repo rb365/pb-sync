@@ -221,9 +221,10 @@ Architecture:
 
 - **One thread runs everything.** A slow method or query function stops every write and
   every delivery, for all users, until it returns. The Go server would lose its writer or
-  its sync loop, but not its sockets and logins. Not measured. The split into short
-  mutations and long actions, and a time budget per method, matter more here than in Go.
-  Setting a password hashes on the engine's thread (about 50 ms, an estimate).
+  its sync loop, but not its sockets and logins. Measured on 30 December
+  (`TEAM-REPORT.md` section 5.17), and answered with reader threads, a writer thread and
+  actions, all optional (section 5.18, item 18). A time budget per method is still
+  missing. Setting a password hashes on the engine's thread (about 50 ms, an estimate).
 - **Socket threads (`--workers`) brought nothing on the test machine,** where the load
   generator takes the spare cores. Measure with the clients on another machine before
   judging them. `--workers` together with `--checkpoint-thread` has a 2-round pilot only.
@@ -346,6 +347,34 @@ everything"). Neither had been pushed. The thin write path was done again and is
 - **The comparison matrix was measured on the build of midday,** before frames shared
   large lists and before `--send-wait`. The reviewer's shorter re-run used the final
   build.
+
+### 18. Left open by the threads and actions of the Bun server (30 December)
+
+`TEAM-REPORT.md` section 5.18 has what was built and measured. `--readers`,
+`--writer-thread` and actions are in the Bun server only, and off by default.
+
+- **No time limit anywhere.** A method that never returns stops all writes for good, with
+  or without the writer thread. Nothing limits how long a query or an action runs, or how
+  many actions run at once. A budget per method, with the thread replaced when it is
+  overrun, is the natural next step: the writer thread already survives its own death.
+- **A query that runs again** after a change of roles or of a looked-up value stays on
+  the engine's thread, and so do presence functions. A slow one stalls everything there.
+- **Actions are at-least-once towards the outside.** After a restart in the middle the
+  client's call is sent again and the action starts again; committed steps are not
+  repeated, but the n-th step returns its stored result even if its arguments differ now.
+  Background jobs (work no client waits for) and timers are not built.
+- **Module variables are per thread.** What a method keeps in one is not seen by queries.
+  The app has to be loadable from a second entry point (`src/thread.ts`).
+- **A new subscription's first data may come after an ack** whose effects it includes.
+  A client that resumes is protected (its acks wait); a new one is not, on purpose.
+- **Defaults.** The author recommends `--readers 1` on a small machine. Not turned on: it
+  has run for a day in tests and benchmarks.
+- **The writer thread costs** 0.2 ms per write and about 30% CPU, and 17% of the burst
+  rate in one shared workspace. Worth it only where methods can be slow.
+- **Not measured:** these threads together with the socket threads (`--workers`) under
+  load (the tests pass), more than 2 readers, and any of it for longer than a benchmark.
+- **The same for the Go server:** actions, and a time budget on methods. Go does not need
+  the threads.
 
 ## Features to build with the client bindings
 

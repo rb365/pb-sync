@@ -122,11 +122,7 @@ export function runFull(db: Db, p: Plan): Full {
     const st = newState(l);
     let rows: QRow[];
     if (l.kind === "one") {
-      const pst = state[l.parent!.idx]!;
-      for (const h of pst.rows.values()) {
-        const t = h.out[l.slot]!;
-        if (t !== "") st.refs.set(t, (st.refs.get(t) ?? 0) + 1);
-      }
+      countRefs(l, state, st);
       rows = readByIds(db, p, l, [...st.refs.keys()]);
     } else {
       rows = readLevel(db, p, l, l.parent ? order[l.parent.idx]! : []);
@@ -150,6 +146,69 @@ export function runFull(db: Db, p: Plan): Full {
     order.push(ids);
   }
   return { state, changes: `[${ch}]` };
+}
+
+/** The changes a and then b; both, and the result, are JSON arrays. */
+export const joinChanges = (a: string, b: string) => (a === "[]" ? b : b === "[]" ? a : a.slice(0, -1) + "," + b.slice(1));
+
+// A state as a string, for another thread. Per level: the parents with their
+// numbers of children, then for all rows in that order: ids, hashes, sort keys and
+// the targets of the one() children. What follows from them is not sent.
+type PackedLevel = [parents: (string | number)[], ids: string[], hashes: number[], sort: SortKey[], out: string[]];
+
+export function packState(p: Plan, state: LevelState[]): string {
+  return JSON.stringify(p.shape.levels.map((l): PackedLevel => {
+    const st = state[l.idx]!;
+    const parents: (string | number)[] = [], hashes: number[] = [], sort: SortKey[] = [], out: string[] = [];
+    let ids: string[];
+    if (l.kind === "one") {
+      ids = [...st.rows.keys()];
+    } else {
+      ids = [];
+      for (const [parent, ks] of st.kids) {
+        parents.push(parent, ks.length);
+        for (const k of ks) ids.push(k);
+      }
+    }
+    for (const id of ids) {
+      const h = st.rows.get(id)!;
+      hashes.push(h.hash);
+      if (l.order) sort.push(h.sort);
+      for (const t of h.out) out.push(t);
+    }
+    return [parents, ids, hashes, sort, out];
+  }));
+}
+
+export function unpackState(p: Plan, packed: string): LevelState[] {
+  const levels = JSON.parse(packed) as PackedLevel[];
+  const state: LevelState[] = [];
+  for (const l of p.shape.levels) {
+    const st = newState(l), [parents, ids, hashes, sort, out] = levels[l.idx]!, n = l.ones.length;
+    const row = (i: number, parent: string) =>
+      st.rows.set(ids[i]!, { hash: hashes[i]!, parent, out: n ? out.slice(i * n, i * n + n) : NO_LINKS, sort: l.order ? sort[i]! : null });
+    if (l.kind === "one") {
+      countRefs(l, state, st);
+      for (let i = 0; i < ids.length; i++) row(i, "");
+    } else {
+      let i = 0;
+      for (let k = 0; k < parents.length; k += 2) {
+        const parent = parents[k] as string, end = i + (parents[k + 1] as number);
+        st.kids.set(parent, ids.slice(i, end));
+        for (; i < end; i++) row(i, parent);
+      }
+    }
+    state.push(st);
+  }
+  return state;
+}
+
+/** Counts the links of the parent level's rows to a one() level. */
+function countRefs(l: Level, state: LevelState[], st: LevelState) {
+  for (const h of state[l.parent!.idx]!.rows.values()) {
+    const t = h.out[l.slot]!;
+    if (t !== "") st.refs.set(t, (st.refs.get(t) ?? 0) + 1);
+  }
 }
 
 // ---- changes as clients get them ----
@@ -265,16 +324,33 @@ export class Subscription {
   ringBase: number;
   /** The changes that send the whole state; null when it has changed since. */
   reset: string | null;
+  /** Clients are waiting for reset: it is to be extended by the next changes, not dropped. */
+  keepReset = false;
   idleSince = 0;
   /** The client subscriptions that share this one. */
   readonly users = new Set<object>();
 
-  constructor(readonly plan: Plan, private db: Db, private index: RoutingIndex, pos: number) {
-    const full = runFull(db, plan);
+  constructor(readonly plan: Plan, private db: Db, private index: RoutingIndex, pos: number, full: Full = runFull(db, plan)) {
     this.state = full.state;
     this.reset = full.changes;
     this.ringBase = pos;
     for (const { route, id } of this.keys()) index.add(this, route, id);
+  }
+
+  /**
+   * Makes a subscription for position pos from what was read at an older one and
+   * the entries in between, which are one batch for it. It is added to the index
+   * only when that is done, so that an error in it leaves nothing behind.
+   */
+  static caughtUp(plan: Plan, db: Db, index: RoutingIndex, pos: number, full: Full, entries: Entry[]): Subscription {
+    if (entries.length === 0) return new Subscription(plan, db, index, pos, full);
+    const s = new Subscription(plan, db, new RoutingIndex(), pos, full);
+    for (const e of entries) s.apply(e);
+    s.reset = joinChanges(full.changes, `[${s.ch}]`);
+    s.ch = "";
+    s.index = index;
+    for (const { route, id } of s.keys()) index.add(s, route, id);
+    return s;
   }
 
   /** The routing keys the state needs. */

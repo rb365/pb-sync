@@ -3,6 +3,8 @@
 import type { Client, QueryRow } from "../../client/pbsync.js";
 import type { Schema as Go } from "../../server/testdata/demo.gen";
 import type { Schema as Bun } from "../src/demo/app";
+import type { benchApp } from "../src/demo/bench";
+import type { SchemaOf } from "../src/pbsync";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Same<A, B> = Equal<{ [K in keyof A]: A[K] }, { [K in keyof B]: B[K] }>;
@@ -33,3 +35,11 @@ export async function use(c: Client<Bun>) {
   // @ts-expect-error: no such method
   c.call("messages.sent", {});
 }
+
+// Actions are called like methods.
+type Bench = SchemaOf<typeof benchApp>;
+yes<Equal<Deep<Bench["methods"]["bench.sleepAction"]>, { args: { ms: number }; result: { id: string } }>>(true);
+yes<Equal<Bench["methods"]["bench.sleepAction"]["args"], Bench["methods"]["bench.sleep"]["args"]>>(true);
+export const wait = (c: Client<Bench>) => c.call("bench.sleepAction", { ms: 1 }).then(({ id }) => id.trim());
+// @ts-expect-error: ms is missing
+export const wrong = (c: Client<Bench>) => c.call("bench.sleepAction", {});

@@ -33,18 +33,29 @@ export function checkpointLoop(file: string, finish: () => void) {
   step();
 }
 
-/** Starts the thread; db is the write connection. Returns the function that ends it. */
-export function startCheckpoints(db: Db, file: string): () => void {
-  const worker = new Worker(WORKER);
-  db.raw.run("PRAGMA wal_autocheckpoint = 0");
-  worker.addEventListener("message", () => {
+/** The write connection, on this thread or on another. */
+export interface Checkpointed {
+  setAutoCheckpoint(pages: number): void;
+  checkpoint(): void;
+}
+
+export const checkpointed = (db: Db): Checkpointed => ({
+  setAutoCheckpoint: (pages) => db.raw.run("PRAGMA wal_autocheckpoint = " + pages),
+  checkpoint() {
     if (!db.raw.inTransaction) db.rows("PRAGMA wal_checkpoint(PASSIVE)");
-  });
+  },
+});
+
+/** Starts the thread. Returns the function that ends it. */
+export function startCheckpoints(db: Checkpointed, file: string): () => void {
+  const worker = new Worker(WORKER);
+  db.setAutoCheckpoint(0);
+  worker.addEventListener("message", () => db.checkpoint());
   let ended = false;
   worker.addEventListener("close", () => {
     if (ended) return;
-    console.error("pbsync: the checkpoint thread has ended; the engine's thread takes over");
-    db.raw.run("PRAGMA wal_autocheckpoint = 1000");
+    console.error("pbsync: the checkpoint thread has ended; the writer takes over");
+    db.setAutoCheckpoint(1000);
   });
   worker.postMessage({ checkpoint: file });
   return () => {

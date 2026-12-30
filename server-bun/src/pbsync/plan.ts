@@ -171,6 +171,11 @@ export class Plan {
     readonly key: string,
   ) {}
 
+  /** The names of the collections it reads. */
+  tables(): string[] {
+    return [...new Set(this.shape.levels.map((l) => l.table.name))];
+  }
+
   /** The routing key of the root level is shape.rootRoute's prefix + this. */
   rootId(): string {
     const i = this.shape.rootCond;

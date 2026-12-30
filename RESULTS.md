@@ -328,6 +328,26 @@ a method of one second takes 22 ms instead of 1,009 ms.
 cd bench && WORK=/a/scratch/folder OUT=mine REPS="1 2 3" ./thin_run_matrix.sh && python3 ../results-thin/table.py mine
 ```
 
+## Threads for the app's code, and actions, in the Bun server (30 December)
+
+Details and limits: `TEAM-REPORT.md` section 5.18. All off by default. One CPU, 512 MB,
+medians of 6 events, ms:
+
+| While this runs | Measure | One thread | `--readers 1` | `--writer-thread` | Both |
+|---|---|---|---|---|---|
+| A method that computes for 1 s | Longest delay of another write | 989 | 956 | 961 | 983 |
+| | Login | 1,000 | 1,001 | 12 | 12 |
+| A query that computes for 200 ms | Longest delay of another write | 162 | 2.2 | 195 | 2.6 |
+| 50 clients open a list of 20,000 rows | Longest delay of another write | 440 | 9.5 | 443 | 15 |
+| An action that waits for 2 s | Longest delay of another write | 6.9 | 2.7 | 3.3 | 3.8 |
+
+A reader costs about 5 MB and nothing measurable on writes. The writer thread costs 0.2 ms
+per write and about 30% CPU. A slow method still holds up every other write.
+
+```bash
+cd bench && WORK=/a/scratch/folder OUT=/a/folder PARTS="stall memory cost" ./threads_run_matrix.sh && python3 ../results-threads/table.py stall --dir /a/folder
+```
+
 ## Known limits
 
 - Same-millisecond writes to one conversation tie on `created`; the random id breaks the

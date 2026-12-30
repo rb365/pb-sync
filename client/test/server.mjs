@@ -31,7 +31,8 @@ export async function startServer({ agents = 5, conversations = 4, messages = 3,
   const data = join(dir, "pb_data");
   execFileSync(bin, ["seed", "--dir", data, "--agents", String(agents), "--conversations", String(conversations), "--messages", String(messages)]);
   const port = await freePort();
-  const proc = spawn(bin, ["serve", "--dir", data, "--http", `127.0.0.1:${port}`, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+  const more = (process.env.PBSYNC_ARGS ?? "").split(" ").filter(Boolean); // for example "--readers 1 --writer-thread"
+  const proc = spawn(bin, ["serve", "--dir", data, "--http", `127.0.0.1:${port}`, ...args, ...more], { stdio: ["ignore", "pipe", "pipe"] });
   let log = "";
   proc.stdout.on("data", (d) => (log += d));
   proc.stderr.on("data", (d) => (log += d));

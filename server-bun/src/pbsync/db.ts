@@ -8,13 +8,14 @@ export class Db {
   readonly raw: Database;
   private stmts = new Map<string, Statement>();
 
-  constructor(file: string, readonly readonly: boolean) {
+  /** cache: MB of pages it may keep. */
+  constructor(file: string, readonly readonly: boolean, cache = 32) {
     this.raw = new Database(file, { create: !readonly, readwrite: true });
     // PocketBase's settings; readers get query_only.
     for (const p of readonly
-      ? ["busy_timeout = 10000", "query_only = 1", "cache_size = -32000"]
+      ? ["busy_timeout = 10000", "query_only = 1", `cache_size = -${cache}000`]
       : ["busy_timeout = 10000", "journal_mode = WAL", "journal_size_limit = 200000000", "synchronous = NORMAL",
-        "foreign_keys = ON", "temp_store = MEMORY", "cache_size = -32000"]) this.raw.run("PRAGMA " + p);
+        "foreign_keys = ON", "temp_store = MEMORY", `cache_size = -${cache}000`]) this.raw.run("PRAGMA " + p);
   }
 
   private prepare(sql: string): Statement {
