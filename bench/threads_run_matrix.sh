@@ -6,7 +6,8 @@
 #   WORK=/a/scratch/folder LOCK=/a/lock/file PARTS="stall memory cost" REPS="1 2 3" ./threads_run_matrix.sh
 #
 # Binaries in bench/bin: pbsync-server-bun (../server-bun/build.sh), pbsyncbench (go build). SERVER: another server.
-# PARTS     stall: `pbsyncbench real -exp slow` with EVENTS; memory: -exp idle; cost: CELLS of bun_run_matrix.sh
+# PARTS     stall: `pbsyncbench real -exp slow` with EVENTS; memory: -exp idle; cost: CELLS of bun_run_matrix.sh;
+#           rate: -exp rate, what the server can take on the CPUs of PROFILES
 # CONFIGS   of: one readers readers2 writer both both2 (two readers and the writer), and any with -cp or -gc
 # PROFILES  memory in MB:CPUs, as in real_run_matrix.sh
 # LOCK      a file: every run takes this lock; or put one lock around a call for one round
@@ -54,6 +55,9 @@ for rep in ${REPS:-1 2 3}; do
         done; done;;
       memory) for profile in ${PROFILES:-512:0}; do for cfg in ${CONFIGS:-one readers readers2 writer both}; do
           real e2 "$cfg" "$rep" "$profile" -exp idle -steps "${STEPS:-0,100,1000}"
+        done; done;;
+      rate) for profile in ${PROFILES:-512:0}; do for cfg in ${CONFIGS:-one readers writer both}; do
+          real e3 "$cfg" "$rep" "$profile" -exp rate -users 500 -steps "${STEPS:-500,1000,2000,3000}"
         done; done;;
       cost) for cell in ${CELLS:-iso-s4 iso-s4-gc iso-s1-gc shared-s4}; do for cfg in ${CONFIGS:-one readers writer both}; do
           echo "$cfg $(${LOCK:+flock "$LOCK"} env WORK="$WORK" OUT="$OUT/cost/$cfg" CELLS="$cell" REPS="$rep" SYSTEMS=bun FLAGS="$(flags "$cfg")" "$HERE/bun_run_matrix.sh")"
