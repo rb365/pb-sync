@@ -56,3 +56,21 @@ Resume it with: `WORK=<scratch> LOCK=<machine.lock> REPS=... CELLS=... SYSTEMS=.
 
 (Go's loop runs beside its writer; everything in Bun is one thread. Go writes to sockets on a goroutine
 per connection, which "send" does not contain.)
+
+## Working on the shared machine
+
+One sequential driver, at most two of our processes on the lock; a hold is one block (one cell, one
+round, all systems) and stays under 10 minutes.
+
+## Tests so far
+
+All pass (95 tests on the C driver, 93 on the Go driver, plus package sync), on: default flags; group commit 16 +
+prepare; and everything on. On the C driver also each of direct, thin, checkpoint thread and queued calls.
+Breaks caught so far: no rollback to the savepoint, hooks left in PocketBase's list, broken
+transaction not run again, slot not given back, log never written from the start again.
+
+## Steps added up (burst without group commit, 3 rounds, median)
+
+`python3 results-thin/table.py steps`: before 1,326 writes/s and 23.1 s CPU; prepared and direct 1,952
+and 14.6; + thin 3,202 and 8.5; + checkpoint thread 3,916 and 8.4; + `--loop-delay 1ms` 6,588 and 5.4;
+Bun with checkpoint thread 6,996 and 3.5.
