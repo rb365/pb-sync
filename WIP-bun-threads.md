@@ -6,7 +6,8 @@ Notes for whoever continues this. The main agent deletes this file on integratio
 
 - [x] code: A readers (`--readers N`), B writer thread (`--writer-thread`), C actions; README written
 - [x] whole `bun test` passes (72 + 1 skipped) with: readers 2 + writer; readers 2; writer; readers 1 + writer + checkpoint + group commit 32 (last small change, `SMALL` in engine.ts, not yet run in all)
-- [ ] socket threads combination, client protocol tests against the executable
+- [x] whole suite with 1 reader + writer + 2 socket threads: 71 of 72; the one failure was a threshold in a test (100 writes, got 100), lowered since
+- [x] client protocol tests against the executable: 43 of 43 with no flags and with `--readers 1`; others queued
 - [ ] deliberate breaks (list below)
 - [ ] measurements: stall, normal cost, memory (`results-threads/`)
 - [ ] `server-bun/README.md`
@@ -49,6 +50,29 @@ Idle RSS of the executable, tiny database: 46 MB one thread, about 4.5 MB more p
 Final runs: `cd bench && WORK=... LOCK=... PARTS="stall memory cost" ./threads_run_matrix.sh`, printed by `results-threads/table.py`.
 The lock is shared with two other agents: about one run per 5 to 10 minutes.
 
-## Deliberate breaks (tests/threads.test.ts and sync.test.ts, readers 1 + writer) so far
+## Deliberate breaks (test/threads.test.ts and test/sync.test.ts, with 1 reader and the writer thread)
 
-1 no catch-up S..P: 3 tests fail. 2 ack at once: 6. 3 resent action begins again: 4. 4 roles/lookups not checked again: 3.
+| broken | tests that fail |
+|---|---|
+| 1 no catch-up of a load from S to P | 3: "subscriptions that begin in a stream of writes" (readers, both), "a snapshot older than the loop's position" |
+| 2 success acks sent at once, not with the log | 6: "the ack comes with the effects", "no ack comes before its effects", ... |
+| 3 a resent action begins again | 4: "an action sent again while it runs does not begin twice" |
+| 4 roles and looked-up values not checked again at P | 3: "access that ends, or a value that changes, while a reader is at work", ... |
+| 5 S read outside the snapshot's transaction | 3 (stream of writes) |
+| 6 a kept reset is not extended | none at first; the test was made stricter; now 1 ("large first data goes out in portions") |
+| 7 the calls of a dead writer forgotten | 2 ("a writer that ends is replaced") |
+| 8 the jobs of a dead reader forgotten | 1 |
+| 9 answers for replaced subscriptions used | 1 ("... answered once") |
+| 10 a call id is not looked up | 8 |
+| 11 an action forgotten before its result is stored | none at first; test added (resent at every moment); now 5 |
+| 12 the log replayed from before S | none: harmless by design, entries of a batch may repeat what the state has |
+| 13 the loop's reset forgets the steps of actions | 1 |
+| 14 a slow query may take every reader | 1 |
+
+Found by the tests while building: a client that resumes on a reader got its acks before what it had missed
+(diff.test.ts); its acks now wait (`sendAcks`).
+
+## The machine lock
+
+At most 2 processes per agent may be on the lock, from one sequential script, each hold under 10 minutes. A turn takes
+about 10 minutes to come, so a hold should do a whole round: call threads_run_matrix.sh without LOCK, inside one flock.

@@ -9,7 +9,7 @@
 # PARTS     stall: `pbsyncbench real -exp slow` with EVENTS; memory: -exp idle; cost: CELLS of bun_run_matrix.sh
 # CONFIGS   of: one readers readers2 writer both both2 (two readers and the writer), and any with -cp or -gc
 # PROFILES  memory in MB:CPUs, as in real_run_matrix.sh
-# LOCK      every run takes this lock
+# LOCK      a file: every run takes this lock; or put one lock around a call for one round
 set -uo pipefail
 unset BUN_OPTIONS
 HERE="$(cd "$(dirname "$0")" && pwd)"
