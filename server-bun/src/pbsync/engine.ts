@@ -14,7 +14,7 @@ import type { Db } from "./db";
 import { AppError, internal } from "./errors";
 import { Planner, PlanError, type Plan, type Row } from "./plan";
 import { Presence, type Admission } from "./presence";
-import { packNode, unpackNode } from "./query";
+import { unpackNode } from "./query";
 import type { JobReply, Readers, Resolved } from "./readers";
 import { joinChanges, RoutingIndex, runFull, Subscription, unpackState, type Entry } from "./subscription";
 import { Timing } from "./timing";
@@ -422,7 +422,7 @@ export class Engine {
         const id = text(m.id);
         if (kind === "sub") {
           const query = text(m.q), since = typeof m.since === "number" ? m.since : undefined;
-          if (this.readers && Object.hasOwn(this.app.queries, query)) this.ask({ c, id, query, args: m.args, since, at: 0, lookups: [], plan: null, tries: 0 });
+          if (this.readers && Object.hasOwn(this.app.queries, query)) this.ask({ c, id, query, args: m.args, since, at: 0, lookups: [], plan: null, tree: null, tries: 0 });
           else this.subscribe(c, { id, query, args: m.args }, pos, since, false);
         } else {
           c.pending.delete(id);
@@ -688,7 +688,7 @@ export class Engine {
   /** Has a reader run the query function of a pending subscription. */
   private ask(p: Pending) {
     p.c.pending.set(p.id, p);
-    p.plan = null;
+    p.plan = p.tree = null;
     this.readers!.submit({ kind: "resolve", user: p.c.user, query: p.query, args: p.args }, (r) => {
       this.resolved.push({ p, r });
       this.wake();
@@ -741,6 +741,7 @@ export class Engine {
       else if (r.error) this.refuse(p, r.error);
       else {
         p.plan = this.planner.plan(unpackNode(tree!, this.tables));
+        p.tree = tree;
         this.ready.push(p);
       }
     }
@@ -815,7 +816,7 @@ export class Engine {
     }
     const l: Load = { plan: p.plan!, from: pos, waiting: [p] };
     this.loads.set(key, l);
-    this.readers!.submit({ kind: "load", query: p.query, tree: packNode(p.plan!.root) }, (r) => {
+    this.readers!.submit({ kind: "load", query: p.query, tree: p.tree! }, (r) => {
       this.loaded.push({ key, l, r });
       this.wake();
     });

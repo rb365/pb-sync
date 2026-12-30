@@ -50,8 +50,9 @@ export class Readers {
   private slow: Waiting[] = [];
   private next = 1;
   private turn = false;
-  /** Query -> how long its jobs take, a moving average in ms. */
+  /** How long the jobs of a query take, a moving average in ms, by kind and query. */
   private cost = new Map<string, number>();
+  private costOf = (job: Job) => this.cost.get(job.kind + " " + job.query);
 
   constructor(n: number, module: AppModule, init: Pick<AppThreadInit, "dir">) {
     for (let i = 0; i < n; i++) {
@@ -82,7 +83,7 @@ export class Readers {
   }
 
   private enqueue(w: Waiting) {
-    ((this.cost.get(w.job.query) ?? 0) > SLOW ? this.slow : this.fast).push(w);
+    ((this.costOf(w.job) ?? 0) > SLOW ? this.slow : this.fast).push(w);
   }
 
   private pump() {
@@ -90,7 +91,7 @@ export class Readers {
       if (!r.thread.ready || r.busy.size) continue;
       const jobs = this.take();
       if (jobs.length === 0) return;
-      r.slow = jobs.length === 1 && (this.cost.get(jobs[0]!.job.query) ?? 0) > SLOW;
+      r.slow = jobs.length === 1 && (this.costOf(jobs[0]!.job) ?? 0) > SLOW;
       for (const w of jobs) r.busy.set(w.n, w);
       r.thread.post(JSON.stringify(jobs.map(({ n, job }): JobMessage =>
         job.kind === "load" ? [n, "load", job.tree] : [n, "resolve", job.user, job.query, job.args])));
@@ -111,9 +112,9 @@ export class Readers {
     const w = r.busy.get(m.n);
     if (!w) return;
     r.busy.delete(m.n);
-    const before = this.cost.get(w.job.query);
+    const before = this.costOf(w.job);
     if (before === undefined && this.cost.size >= 10_000) this.cost.clear();
-    this.cost.set(w.job.query, before === undefined ? m.ms : (before + m.ms) / 2);
+    this.cost.set(w.job.kind + " " + w.job.query, before === undefined ? m.ms : (before + m.ms) / 2);
     w.done(m);
     if (r.busy.size === 0) this.pump();
   }

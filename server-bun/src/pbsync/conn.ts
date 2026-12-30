@@ -2,6 +2,7 @@ import type { Login } from "./auth";
 import type { Lookup } from "./context";
 import type { Plan } from "./plan";
 import type { Member } from "./presence";
+import type { PackedNode } from "./query";
 import type { Subscription } from "./subscription";
 
 /** Where a connection's frames go: the sockets of this thread, or a worker (channel.ts). */
@@ -38,6 +39,7 @@ export interface Pending {
   at: number;
   lookups: Lookup[];
   plan: Plan | null;
+  tree: PackedNode | null;
   tries: number;
 }
 
