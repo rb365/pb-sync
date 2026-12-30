@@ -419,6 +419,16 @@ for (const writerThread of [false, true]) for (const groupCommit of [0, 32]) {
     expect((await stranger.ack("act")).error.code).toBe("conflict");
     expect(log.lines()).toEqual(["begin"]);
     expect(texts(s, "text = 'x'")).toHaveLength(1);
+    // at every moment, also between its end and the storing of its result
+    const log2 = logFile(), busy = { t: "call", id: "act2", m: "a.send", args: { ms: 20, texts: ["y"], log: log2.path } };
+    for (let i = 0; i < 40; i++) {
+      second.send(busy);
+      await sleep(1 + (i % 3));
+    }
+    await second.ack("act2");
+    await sleep(50);
+    expect(log2.lines()).toEqual(["begin"]);
+    expect(new Set(second.log.flatMap((m) => m.acks ?? []).filter((a: any) => a.id === "act2").map((a: any) => JSON.stringify(a))).size).toBe(1);
   });
 
   test(`what an action and its methods throw; ${label}`, async () => {
