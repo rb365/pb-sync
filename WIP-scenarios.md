@@ -92,6 +92,153 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   and answered nothing (cause 4), with everything sent in the last minutes still on its way. The
   40 users compared were equal to a fresh load.
 
+<!-- tables -->
+## Tables measured so far (17:10 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+
+### Grid: c
+
+| memory |  | 1 CPU | 2 CPUs | 4 CPUs, shared with the load |
+|---|---|---|---|---|
+| 256 MB | idle users | **6,000** (237 MB, 0.04 cores); then: the server died |  |  |
+| 256 MB | active users | **4,000** (229 MB, 0.45 cores); then: the server died | **4,000** (232 MB, 0.6 cores); then: the server died |  |
+| 256 MB | writes/s | **600** (91.8 MB, 0.82 cores); then: p95 over 50 ms |  |  |
+| 512 MB | idle users | **13,000+** (454 MB, 0.12 cores) |  |  |
+| 512 MB | active users | **7,000** (402 MB, 0.7 cores); then: p95 over 100 ms | **9,000** (489 MB, 1.13 cores); then: the server died |  |
+| 512 MB | writes/s | **1,000** (132 MB, 0.9 cores); then: p95 over 50 ms | **1,300** (152 MB, 1.3 cores); then: p95 over 50 ms |  |
+| 1024 MB | active users | **7,000** (374 MB, 0.69 cores); then: p95 over 100 ms | **11,000** (590 MB, 1.37 cores); then: p95 over 100 ms |  |
+| 2048 MB | active users | **7,000** (373 MB, 0.75 cores); then: p95 over 100 ms | **11,000** (598 MB, 1.35 cores); then: p95 over 100 ms |  |
+| 2048 MB | writes/s |  | **1,300** (150 MB, 1.29 cores); then: p95 over 50 ms |  |
+| no limit | active users |  |  | **13,000** (708 MB, 1.79 cores); then: p95 over 100 ms |
+
+### Grid: c-gc
+
+| memory |  | 1 CPU | 2 CPUs | 4 CPUs, shared with the load |
+|---|---|---|---|---|
+| 512 MB | writes/s | **1,000** (123 MB, 0.85 cores); then: p95 over 50 ms | **2,000** (158 MB, 1.35 cores); then: p95 over 50 ms |  |
+| 2048 MB | writes/s |  | **2,000** (156 MB, 1.3 cores); then: p95 over 50 ms |  |
+
+### Grid: c-lim
+
+| memory |  | 1 CPU | 2 CPUs | 4 CPUs, shared with the load |
+|---|---|---|---|---|
+| 256 MB | active users | **4,000** (229 MB, 0.46 cores); then: p95 over 100 ms |  |  |
+
+### Grid: bun
+
+| memory |  | 1 CPU | 2 CPUs | 4 CPUs, shared with the load |
+|---|---|---|---|---|
+| 256 MB | idle users | **12,000+** (190 MB, 0.01 cores) |  |  |
+| 256 MB | active users | **8,000** (235 MB, 0.61 cores); then: 797 of 1000 users have no data after 45s | **8,000** (225 MB, 0.66 cores); then: p95 over 100 ms |  |
+| 256 MB | writes/s | **3,000** (173 MB, 0.75 cores); then: p95 over 50 ms |  |  |
+| 512 MB | idle users | **19,000+** (253 MB, 0 cores) |  |  |
+| 512 MB | active users | **13,000** (409 MB, 0.62 cores); then: p95 over 100 ms | **13,000+** (403 MB, 0.8 cores) |  |
+| 512 MB | writes/s | **3,000** (202 MB, 0.77 cores); then: p95 over 50 ms | **4,000** (193 MB, 0.77 cores); then: p95 over 50 ms |  |
+| 1024 MB | active users | **19,000+** (627 MB, 0.79 cores) | **19,000+** (635 MB, 0.74 cores) |  |
+| 2048 MB | active users | **19,000+** (650 MB, 0.79 cores) | **19,000+** (693 MB, 0.72 cores) |  |
+| 2048 MB | writes/s |  | **3,000** (180 MB, 0.77 cores); then: p95 over 50 ms |  |
+| no limit | active users |  |  | **19,000+** (599 MB, 0.82 cores) |
+
+### Grid: bun-gc
+
+| memory |  | 1 CPU | 2 CPUs | 4 CPUs, shared with the load |
+|---|---|---|---|---|
+| 512 MB | writes/s | **3,000** (175 MB, 0.74 cores); then: p95 over 50 ms | **4,000** (192 MB, 0.77 cores); then: p95 over 50 ms |  |
+| 2048 MB | writes/s |  | **5,000+** (190 MB, 0.79 cores) |  |
+
+### Grid: bun-smol
+
+| memory |  | 1 CPU | 2 CPUs | 4 CPUs, shared with the load |
+|---|---|---|---|---|
+| 256 MB | active users | **8,000** (216 MB, 0.55 cores); then: p95 over 100 ms |  |  |
+
+### Memory per user, KB
+
+| server |  | queries open | rep | users | RSS | without file pages |
+|---|---|---|---|---|---|---|
+| bun | ten users per workspace | 0 | 1 | 0 to 1,000 | 6.31 | 3.38 |
+| bun | ten users per workspace | 0 | 1 | 1,000 to 3,000 | 1.78 | 1.67 |
+| bun | ten users per workspace | 1 | 1 | 0 to 1,000 | 19.6 | 15.7 |
+| bun | ten users per workspace | 1 | 1 | 1,000 to 3,000 | 9.86 | 8.62 |
+| bun | ten users per workspace | 2 | 1 | 0 to 1,000 | 24.5 | 18.4 |
+| bun | ten users per workspace | 2 | 1 | 1,000 to 3,000 | 12.9 | 12.7 |
+| c | ten users per workspace | 0 | 1 | 0 to 1,000 | 24.1 | 23.4 |
+| c | ten users per workspace | 0 | 1 | 1,000 to 3,000 | 22.7 | 22.6 |
+| c | ten users per workspace | 1 | 1 | 0 to 1,000 | 34.9 | 34.2 |
+| c | ten users per workspace | 1 | 1 | 1,000 to 3,000 | 28.7 | 28.7 |
+| c | ten users per workspace | 2 | 1 | 0 to 1,000 | 38.8 | 38.1 |
+| c | ten users per workspace | 2 | 1 | 1,000 to 3,000 | 34.9 | 34.9 |
+
+### E2: RSS in MB by connected idle users
+
+| server | machine | n | start ms | 0 | 100 | 1,000 | 5,000 | 5 s after | 60 s after | cgroup at 5,000 | connect 4,000 s | cores idle at 5,000 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| c | 512 MB, 1 CPU | 1 | 117 | 30.4 | 35.7 | 65.4 | 202 | 202 | 202 | 250 | 8.02 | 0.01 |
+| c | no limit, 4 CPUs | 4 | 110 (108–118) | 30.8 | 37.4 | 66.8 (54.2–68.9) | 195 | 130 (98.6–198) | 130 (98.6–198) |  | 8 | 0.01 |
+| bun | 512 MB, 1 CPU | 1 | 112 | 33.2 | 43.2 | 58.1 | 115 | 107 | 105 | 153 | 8.01 | 0.01 |
+| bun | no limit, 4 CPUs | 4 | 105 (95.1–113) | 35.8 | 43.8 | 56.9 (41.9–59.5) | 114 | 76.0 (44.1–111) | 74.7 (43.4–105) |  | 8 | 0.01 |
+
+### E4: kill -9 and start again
+
+| users | server | n | up s | users back p50 s | all back s | calm s | MB sent | peak cores | CPU s | peak RSS MB | calls in flight | messages checked | acked but lost | twice | in flight: applied before the kill | applied after it, when sent again | never answered | died |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1000 | c | 2 | 0.09 (0.09–0.1) | 1.16 (1.03–1.28) | 3.17 (2.97–3.37) | 3.19 (2.99–3.38) | 16.2 (15.8–16.5) | 0.7 (0.49–0.9) | 0.82 (0.63–1.02) | 115 (115–116) | 401 (399–403) | 3411 | 0 | 0 | 29 | 769 | 0 | 0 |
+| 1000 | bun | 2 | 0.05 (0.05–0.05) | 0.5 (0.5–0.51) | 2.76 (2.65–2.88) | 2.77 (2.65–2.89) | 16.6 (16.4–16.7) | 0.29 (0.14–0.43) | 0.36 (0.22–0.51) | 87.9 (84.7–91.2) | 390 (383–396) | 3345 | 0 | 0 | 151 | 626 | 0 | 0 |
+| 3000 | c | 2 | 0.13 (0.13–0.14) | 3.2 (3.15–3.25) | 5.93 (5.91–5.96) | 5.94 (5.91–5.96) | 48.4 (48.1–48.8) | 1 (0.99–1) | 3.43 (3.33–3.53) | 252 (234–270) | 414 (407–422) | 7579 | 0 | 0 | 8 | 806 | 0 | 0 |
+| 3000 | bun | 2 | 0.12 (0.07–0.17) | 0.96 (0.77–1.14) | 4.07 (4.04–4.09) | 4.08 (4.06–4.11) | 48.0 (47.9–48.2) | 0.73 (0.66–0.8) | 1.37 (1.26–1.47) | 141 (132–150) | 396 (389–403) | 7331 | 0 | 0 | 113 | 668 | 0 | 0 |
+
+### E5
+
+| server | users | machine | rep | minutes | writes | delivery p50 / p95 / p99 / max ms | canary p50 / p99 / max | cores | RSS MB, first > last minute | largest WAL MB | _changes | _calls | open files | p95, first > last minute |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| c | 300 | 512 MB, 1 CPU | 1 | 10.1 | 13015 | 1.68 / 2.62 / 7.37 / 21.0 | 2.23 / 5.88 / 13.5 | 0.06 | 53.1 > 80.2 (peak 82.7) | 3.98 | 3,908 > 10,144 | 19,015 | 324 > 323 | 2.75 > 2.54 |
+| bun | 300 | 512 MB, 1 CPU | 1 | 10.1 | 12923 | 1.03 / 1.58 / 7.66 / 16.5 | 1.66 / 6.52 / 16.3 | 0.04 | 66.4 > 112 (peak 115) | 3.97 | 3,872 > 10,226 | 18,923 | 314 > 310 | 1.72 > 1.49 |
+
+### Others used more than 0.15 cores on average
+
+|  |  | run | rep | mean | max | steal |
+|---|---|---|---|---|---|---|
+| e3 | capacity | c-256m-1cpu | 1 | 0.39 | 3.454 | 0.002 |
+| e3 | capacity | c-512m-2cpu | 1 | 0.168 | 20.006 | 0.019 |
+
+E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
+
+## Jobs still to run, in order (`m` = `./real_run_matrix.sh` with SKIP=1 under the lock)
+
+```
+m REPS=2 QUICK=1 CELLS=active STEPS=3000,4000,5000 PROFILES="256:0 256:0,1" SYSTEMS="c"
+m REPS=2 QUICK=1 CELLS=active STEPS=7000,8000,9000 PROFILES="256:0 256:0,1" SYSTEMS="bun"
+m REPS=2 QUICK=1 CELLS=active STEPS=6000,7000,8000,9000 PROFILES="512:0" SYSTEMS="c c-gc"
+m REPS=2 QUICK=1 CELLS=active STEPS=11000,13000,14500,16000 PROFILES="512:0 512:0,1" SYSTEMS="bun"
+m REPS=2 QUICK=1 CELLS=active STEPS=7000,9000,11000 PROFILES="512:0,1" SYSTEMS="c"
+m REPS=2 QUICK=1 CELLS=active STEPS=7000,8000,9000,11000 PROFILES="1024:0" SYSTEMS="c"
+m REPS=2 QUICK=1 CELLS=active STEPS=9000,11000,13000 PROFILES="1024:0,1 2048:0,1" SYSTEMS="c"
+m REPS=2 QUICK=1 CELLS=active STEPS=16000,19000 PROFILES="1024:0" SYSTEMS="bun"
+m REPS=2 QUICK=1 CELLS=active STEPS=16000,19000 PROFILES="1024:0,1" SYSTEMS="bun"
+m REPS=2 QUICK=1 CELLS=active STEPS=16000,19000 PROFILES="2048:0,1" SYSTEMS="bun"
+m REPS=2 QUICK=1 CELLS=active STEPS=3000,4000,5000 PROFILES="256:0" SYSTEMS="c-lim"
+m REPS=2 QUICK=1 CELLS=active STEPS=7000,8000,9000 PROFILES="256:0" SYSTEMS="bun-smol"
+m REPS=1 CELLS=idle STEPS=3000,4000,5000,6000,7000 PROFILES="256:0" SYSTEMS="c-lim"
+m REPS=2 QUICK=1 CELLS=idle STEPS=5000,6000,7000 PROFILES="256:0" SYSTEMS="c"
+m REPS=2 QUICK=1 CELLS=idle STEPS=10000,12000,14000,16000,18000,19000 PROFILES="256:0" SYSTEMS="bun"
+m REPS=2 QUICK=1 CELLS=idle STEPS=11000,12000,13000,14000,15000,16000 PROFILES="512:0" SYSTEMS="c"
+m REPS=1 CELLS=idle STEPS=13000,16000,19000 PROFILES="1024:0" SYSTEMS="c bun"
+m REPS=1 CELLS=rate STEPS=1000,2000,3000,4000,5000,6000 PROFILES="512:0 512:0,1" SYSTEMS="bun-cp"
+m REPS=2 CELLS=rate STEPS=400,800,1000,1300,1600,2000 PROFILES="256:0" SYSTEMS="c c-gc"
+m REPS=2 CELLS=rate STEPS=400,800,1000,1300,1600,2000 PROFILES="512:0" SYSTEMS="c c-gc"
+m REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="256:0" SYSTEMS="bun bun-gc"
+m REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="512:0" SYSTEMS="bun bun-gc"
+m REPS=2 CELLS=rate STEPS=800,1300,1600,2000,2500 PROFILES="512:0,1" SYSTEMS="c c-gc"
+m REPS=2 CELLS=rate STEPS=800,1300,1600,2000,2500 PROFILES="2048:0,1" SYSTEMS="c c-gc"
+m REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="512:0,1" SYSTEMS="bun bun-gc"
+m REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="2048:0,1" SYSTEMS="bun bun-gc"
+m REPS=1 CELLS=active STEPS=3000,4000,5000 PROFILES="256:0" SYSTEMS="c-gogc"
+m REPS=2 CELLS=foot PROFILES="512:0 0:all" SYSTEMS="bun c"
+m REPS=2 CELLS=day PROFILES=512:0 SYSTEMS="bun"
+m REPS=2 CELLS=day PROFILES=512:0 SYSTEMS="c"
+```
+
+<!-- /tables -->
+
 ## Plan
 Jobs are lines of a scratch file run by several workers, each line under one hold of the lock; `ls results-real/*`
 shows what is done (SKIP=1 leaves those out). Order: grid round 1, foot, E1 rounds 2 and 3 (cell `all`), restart, day,
