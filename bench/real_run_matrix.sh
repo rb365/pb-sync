@@ -14,6 +14,7 @@
 #          bun-cp          --checkpoint-thread;  bun-w1: --workers 1
 #          bun-smol        BUN_OPTIONS=--smol
 #          c-lim           GOMEMLIMIT at 80% of the memory limit
+#          c-gogc          GOGC=50
 #          any-name=path   another binary: bun-threads=/path/to/server (kind and flags from the name up to "-": SERVE="..." adds flags)
 # CELLS    slow big logins      E1; all: the three in one run (PROFILES="512:0", or "0:all" for no limit)
 #          foot                 E2
@@ -48,6 +49,7 @@ run() { # system rep part profile label-suffix harness-args...
     bun-cp) flags="--checkpoint-thread";;
     bun-w1) flags="--workers 1";;
     bun-smol) env="BUN_OPTIONS=--smol";;
+    c-gogc) env="GOGC=50";;
     c-lim) env="GOMEMLIMIT=$((mem * 8 / 10))MiB";;
   esac
   case "$cpus" in 0) load=1-3;; 0,1) load=2,3;; all) load=0-3; cpus="";; *) load=1-3;; esac
