@@ -15,7 +15,7 @@
 #          bun-smol        BUN_OPTIONS=--smol
 #          c-lim           GOMEMLIMIT at 80% of the memory limit
 #          any-name=path   another binary: bun-threads=/path/to/server (kind and flags from the name up to "-": SERVE="..." adds flags)
-# CELLS    slow big logins      E1, one CPU and 512 MB; slow4 big4: not pinned, no limit
+# CELLS    slow big logins      E1; all: the three in one run (PROFILES="512:0", or "0:all" for no limit)
 #          foot                 E2
 #          subs0 subs1 subs2 sparse0 sparse2  E2: what a connection, a query and a workspace cost
 #          idle active rate     E3, once per profile in PROFILES
@@ -71,6 +71,7 @@ for rep in ${REPS:-1 2 3}; do
           slow)    r e1 "$profile" "$p-slow" -exp slow -users 50 -events "$SLOW" -times 4;;
           big)     r e1 "$profile" "$p-big" -exp slow -users 50 -events "$BIG" -times 2;;
           logins)  r e1 "$profile" "$p-logins" -exp slow -users 50 -events logins -times 2;;
+          all)     LIMIT=1500 r e1 "$profile" "$p-all" -exp slow -users 50 -events "$SLOW,logins,$BIG" -times 4;;
           foot)    r e2 "$profile" "$p" -exp idle -steps 0,100,1000,5000;;
           subs0|subs1) r e2 "$profile" "$p-$cell" -exp idle -steps 1000,3000 -subs "${cell#subs}";;
           subs2)   r e2 "$profile" "$p-$cell" -exp idle -steps 1000,3000;;

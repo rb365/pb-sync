@@ -66,8 +66,11 @@ func (r *realRun) expSlow() (any, error) {
 		name, arg, _ := strings.Cut(spec, ":")
 		ms, _ := strconv.Atoi(arg)
 		times := r.cfg.times
-		if name == "stalled" || name == "doc" || name == "toolarge" {
+		switch name {
+		case "stalled", "doc", "toolarge":
 			times = 1
+		case "bigload", "bigloads", "bulk", "arg1m", "logins":
+			times = min(times, 2)
 		}
 		for n := 1; n <= times; n++ {
 			fn, cleanup, err := r.event(name, ms, n)
