@@ -8,8 +8,9 @@ Notes for whoever continues. Machine of 30 December (4 vCPU Xeon 2.10 GHz); comp
   thin record API (`sync/thin.go`, `--thin`), queued calls (`--queue-calls N`), checkpoints off the
   writer (`sync/checkpoint.go`, `--checkpoint-thread`), the C driver's own statement cache
   (`--db-stmts`, default 100), cheaper JSON and SQL text in the loop. Tests in `thin_test.go`.
-- Next: tests on every path, time budget, benchmarks (`bench/thin_run_matrix.sh`), deliberate breaks,
-  README, then the two small-machine items.
+- Tests (92 + package sync) pass on the C driver with default flags and with every option on.
+- Next: the other test paths, time budget, benchmarks (`bench/thin_run_matrix.sh`), deliberate breaks,
+  then the two small-machine items.
 
 ## Surprises
 
