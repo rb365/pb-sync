@@ -197,12 +197,18 @@ test("readers: large first data goes out in portions, and changes in between are
   s.db.raw.transaction(() => {
     for (let i = 0; i < 50; i++) s.db.run("INSERT INTO messages (id, conversation, author, text, internal, created) VALUES (?, ?, ?, ?, 0, '2030')", "big" + i, cid(1), uid(1), "x".repeat(30_000));
   })();
-  const rs = await Promise.all(Array.from({ length: 12 }, (_, i) => s.raw(1 + (i % 5))));
+  const rs = await Promise.all(Array.from({ length: 20 }, (_, i) => s.raw(1 + (i % 5))));
+  const first = () => rs.some((r) => r.log.some((m) => m.subs?.length)), last = () => rs.every((r) => r.log.some((m) => m.subs?.length));
+  between(s.readers!, "after", (job) => job.query === "inbox" && until("the first portion", first));
+  const small = await s.raw(1);
+  small.send({ t: "sub", id: "i", q: "inbox", args: { workspace: WS1 } });
   for (const r of rs) r.send({ t: "sub", id: "a", q: "conversation", args: { conversation: cid(1) } });
   let i = 0;
   s.engine.onPosition = () => { // a write between any two iterations
     if (i++ < 40) s.db.run("UPDATE conversations SET status = ? WHERE id = ?", i % 2 ? "closed" : "open", cid(1));
   };
+  await small.sub("i"); // does not wait behind the large ones
+  expect(last()).toBe(false);
   const seqs = new Set<number>();
   for (const r of rs) {
     await until("data", () => r.log.some((m) => m.subs?.some((x: any) => x.reset)));

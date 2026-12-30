@@ -4,8 +4,9 @@ Notes for whoever continues this. The main agent deletes this file on integratio
 
 ## State
 
-- [x] code: A readers (`--readers N`), B writer thread (`--writer-thread`), C actions: first version written
-- [ ] all tests in every mode
+- [x] code: A readers (`--readers N`), B writer thread (`--writer-thread`), C actions; README written
+- [x] whole `bun test` passes (72 + 1 skipped) with: readers 2 + writer; readers 2; writer; readers 1 + writer + checkpoint + group commit 32 (last small change, `SMALL` in engine.ts, not yet run in all)
+- [ ] socket threads combination, client protocol tests against the executable
 - [ ] deliberate breaks (list below)
 - [ ] measurements: stall, normal cost, memory (`results-threads/`)
 - [ ] `server-bun/README.md`
@@ -40,4 +41,14 @@ Notes for whoever continues this. The main agent deletes this file on integratio
 
 ## Tables
 
-none yet
+First look, 1 round, 1 CPU 512 MB, one / readers / writer / both (canary max | HTTP | login | first data):
+burn 1000: 990|994|1000|1001, 953|994|998|1002, 957|13|14|14, 960|10|10|14; slowlists 50: 962|423|1001|1006, 2.5|8|8|68, 943|319|999|1004, 6.5|10|10|41;
+bigloads: 340|207|272|503, 7|10|10|317, 471|199|620|620, 11|11|11|368; sleepAction 2000: under 8 everywhere.
+Idle RSS of the executable, tiny database: 46 MB one thread, about 4.5 MB more per thread.
+
+Final runs: `cd bench && WORK=... LOCK=... PARTS="stall memory cost" ./threads_run_matrix.sh`, printed by `results-threads/table.py`.
+The lock is shared with two other agents: about one run per 5 to 10 minutes.
+
+## Deliberate breaks (tests/threads.test.ts and sync.test.ts, readers 1 + writer) so far
+
+1 no catch-up S..P: 3 tests fail. 2 ack at once: 6. 3 resent action begins again: 4. 4 roles/lookups not checked again: 3.

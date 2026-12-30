@@ -65,6 +65,8 @@ const MAX_CHANGED = 10_000;
 const MAX_BACKLOG = 1000;
 /** With readers: characters of first data sent in one iteration; the rest waits for the next, so that others get their turn. */
 const FIRST_DATA = 2 << 20;
+/** Data up to this size does not wait for its turn behind larger data. */
+const SMALL = 64 << 10;
 /** How often a query function runs again on a reader because something it depends on has changed meanwhile; then it runs here. */
 const MAX_TRIES = 3;
 
@@ -776,15 +778,20 @@ export class Engine {
 
   /** Attaches the pending subscriptions whose data is there, and has the data of the others loaded. */
   private serve(pos: number) {
-    let size = 0, i = 0;
-    for (; i < this.ready.length && size < FIRST_DATA; i++) {
-      const p = this.ready[i]!, plan = p.plan!;
+    let size = 0;
+    const later: Pending[] = [];
+    for (const p of this.ready) {
       if (!this.waits(p)) continue;
+      const { key } = p.plan!;
+      if (size >= FIRST_DATA && (this.subs.get(key)?.reset?.length ?? 0) > SMALL) {
+        later.push(p);
+        continue;
+      }
       if (!this.upToDate(p, pos)) {
         this.askAgain(p, pos);
         continue;
       }
-      const s = this.subs.get(plan.key);
+      const s = this.subs.get(key);
       const missed = s ? this.missed(p.c, s, p.lookups, pos, p.since) : null;
       if (!s || (missed === null && s.reset === null)) {
         this.load(p, pos);
@@ -794,7 +801,7 @@ export class Engine {
       this.sendData(this.attach(p.c, p.id, p.query, p.args, s, p.lookups), missed);
       size += (missed ?? s.reset!).length;
     }
-    this.ready.splice(0, i);
+    this.ready = later;
     for (const s of this.kept) s.keepReset = false;
     this.kept = [];
     if (this.ready.length === 0) return;
