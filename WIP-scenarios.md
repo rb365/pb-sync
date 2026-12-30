@@ -105,7 +105,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   Fixed; the run above is the only finished job it hid (looked for logs without a last line).
 
 <!-- tables -->
-## Tables measured so far (21:20 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (21:30 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -233,6 +233,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | server | users | machine | rep | minutes | writes | delivery p50 / p95 / p99 / max ms | canary p50 / p99 / max | cores | RSS MB, first > last minute | largest WAL MB | _changes | _calls | open files | p95, first > last minute |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | c | 300 | 512 MB, 1 CPU | 1 | 10.1 | 13015 | 1.68 / 2.62 / 7.37 / 21.0 | 2.23 / 5.88 / 13.5 | 0.06 | 53.1 > 80.2 (peak 82.7) | 3.98 | 3,908 > 10,144 | 19,015 | 324 > 323 | 2.75 > 2.54 |
+| c | 300 | 512 MB, 1 CPU | 2 | 10.0 | 13062 | 1.7 / 2.52 / 7.02 / 108 | 2.25 / 8.77 / 35.6 | 0.06 | 53.9 > 81.3 (peak 81.3) | 3.98 | 3,808 > 10,078 | 19,062 | 324 > 324 | 2.64 > 2.69 |
 | bun | 300 | 512 MB, 1 CPU | 1 | 10.1 | 12923 | 1.03 / 1.58 / 7.66 / 16.5 | 1.66 / 6.52 / 16.3 | 0.04 | 66.4 > 112 (peak 115) | 3.97 | 3,872 > 10,226 | 18,923 | 314 > 310 | 1.72 > 1.49 |
 | bun | 300 | 512 MB, 1 CPU | 2 | 10.0 | 13024 | 0.95 / 1.43 / 4.52 / 14.9 | 1.5 / 8.41 / 15.0 | 0.04 | 64.7 > 105 (peak 116) | 4.01 | 3,718 > 10,108 | 19,024 | 311 > 313 | 1.54 > 1.42 |
 
