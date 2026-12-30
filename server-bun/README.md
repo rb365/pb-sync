@@ -222,7 +222,8 @@ Each cell: how late a write arrives at worst | plain HTTP | login | a new client
 
 With `--readers 2` the first data during the slow query takes 16 ms, not 191. Memory (RSS without clients): 36 MB, a reader adds 5, the writer 5
 (with 1,000 clients: 59 MB, +8 and +4). Large loads peak lower with a reader (240 MB, not 320). With both, the server works in 256 MB.
-The writer thread costs CPU, about 10 % more at 1,000 to 2,000 writes/s, and 0.2 ms per write.
+A reader costs writes nothing measurable. The writer thread adds 0.2 ms to each write (unpinned) and CPU: up to 10 % on
+1 CPU, about 30 % on four; bursts of writes got 10 % faster there, but 17 % slower where every write goes to 500 clients.
 
 Recommended: `--readers 1` on a small machine; `--writer-thread` too if methods can be slow and cannot be made fast or into actions.
 
