@@ -68,6 +68,19 @@ at 256 MB; 7,000 faults/s, no recovery with half the users either). *Proposed*: 
 connections (HTTP 503) above about 85% of the cgroup's limit, on both servers; GOMEMLIMIT for Go
 (being measured).
 
+**5. Where Go's memory goes per idle user** (5,000 users, 10,000 subscriptions on 1,000 shared
+trees; profile after a collection, no limit, 1 run): 200 MB RSS. Goroutine stacks 42 MB (two
+goroutines per connection, 8.4 KB per user); live heap 63 MB, 12.6 KB per user, of which the socket's
+read buffer is 4 KB (`server/sync/conn.go:102` `ReadBufferSize: 4096`, 19.5 MB in all, 40% of the profile), and the cached
+first load of each tree about 5 KB (`sub.reset`, `loop.go:30`, a Buffer with its spare capacity). The rest is heap
+kept for the collector (GOGC=100: it lets the heap double), and about 30 MB that the empty process has. *Proposed*:
+`ReadBufferSize: 512`, and drop `sub.reset` after some seconds without a new subscriber.
+
+**6. Why Go's p95 grows from 0.7 cores on** (7,000 active users, 1 CPU, no limit): a collection every
+3.3 s that takes 180-240 ms of wall time on the one CPU, a quarter to half of which goes to marking (gctrace). Deliveries
+in those stretches wait. (Inference from the trace; the second CPU, which marks beside them, halves p95.) CPU profile: 28% the
+loop, 23% method transactions (most of it PocketBase's record layer), 13% socket writes.
+
 ## Correctness findings
 - `rate-bun-gc-512m-1cpu-rep1`: 20 of 1.9 million deliveries missing, 2 messages to 10 inboxes each. **Not a
   fault of the server**: an inbox shows a conversation's last message by (created, id); a message
