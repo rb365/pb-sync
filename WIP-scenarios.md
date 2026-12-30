@@ -31,8 +31,9 @@ and 211-227 MB after the last collection of the burst, goal 458-489 MB; the proc
 without a limit. Hence the death at 512 MB. All of it runs on the loop: 0.35-0.5 s without deliveries.
 *Proposed*: a frame as a list of slices (`[][]byte`: head, id, the shared `s.reset`, tail) that the
 writer sends with `NextWriter`, or, when a frame holds one reset only, encode and send connection by
-connection. Then the 50 users share one copy. (Bun also makes a copy for each connection when it sends,
-and peaks at 336-361 MB; it sends one connection's frame before it makes the next. Not profiled.)
+connection. Then the 50 users share one copy. (Bun peaks at 336-371 MB. Read, not profiled: `sendFrames`
+(`server-bun/src/pbsync/engine.ts:543`) makes equal frames once; frames are equal only when the clients used the same subscription id
+and no ack is in them, as in this harness.)
 
 **2. 100 logins at once stall one CPU for seconds**: proven. PocketBase checks passwords on the
 request's goroutine (`apis/record_auth_with_password.go:87` `ValidatePassword`, bcrypt cost 10, 80 ms
@@ -105,7 +106,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   Fixed; the run above is the only finished job it hid (looked for logs without a last line).
 
 <!-- tables -->
-## Tables measured so far (22:26 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (22:34 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -237,6 +238,13 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | bun | 300 | 512 MB, 1 CPU | 1 | 10.1 | 12923 | 1.03 / 1.58 / 7.66 / 16.5 | 1.66 / 6.52 / 16.3 | 0.04 | 66.4 > 112 (peak 115) | 3.97 | 3,872 > 10,226 | 18,923 | 314 > 310 | 1.72 > 1.49 |
 | bun | 300 | 512 MB, 1 CPU | 2 | 10.0 | 13024 | 0.95 / 1.43 / 4.52 / 14.9 | 1.5 / 8.41 / 15.0 | 0.04 | 64.7 > 105 (peak 116) | 4.01 | 3,718 > 10,108 | 19,024 | 311 > 313 | 1.54 > 1.42 |
 
+### E6
+
+| server | users | machine | rep | minutes | writes | delivery p50 / p95 / p99 / max ms | canary p50 / p99 / max | cores | RSS MB, first > last minute | largest WAL MB | _changes | _calls | open files | p95, first > last minute |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| c | 300 | 512 MB, 1 CPU | 1 | 20.1 | 25738 | 1.64 / 2.52 / 8.08 / 59.8 | 2.23 / 7.14 / 49.1 | 0.06 | 53.1 > 103 (peak 106) | 4.25 | 3,808 > 10,102 | 37,738 | 324 > 323 | 2.2 > 2.72 |
+| bun | 300 | 512 MB, 1 CPU | 1 | 20.0 | 25857 | 0.94 / 1.42 / 7.43 / 26.9 | 1.5 / 6.88 / 22.5 | 0.04 | 65.7 > 135 (peak 145) | 3.98 | 3,784 > 10,122 | 37,857 | 311 > 314 | 1.6 > 1.58 |
+
 ### Others used more than 0.15 cores on average
 
 |  |  | run | rep | mean | max | steal |
@@ -254,8 +262,13 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 
 <!-- /tables -->
 
-## Plan
+## Soak (20 minutes, 300 users, 512 MB, 1 CPU, 1 round each)
 
-Measured: E1 (3 rounds, 4 cores 1), footprint (2), grid (2 in most cells), restart (default flags 2, group commit 1), day (2).
-Last: the soaks (20 minutes, 300 users, one lock hold each, 1 round, Go then Bun). Then the final report. Not planned: idle users at
-2 GB and with 2 CPUs (memory decides, one CPU was at most 0.14 busy), more than 19,000 users (the data set ends there).
+Latency does not drift (p95 of the first and last minute: Go 2.2 and 2.7 ms, Bun 1.6 and 1.6). Memory still grows at the end. RSS in MB, median
+of each 2 minutes: Go 53 61 66 72 78 82 87 92 95 101 (103 at the end); Bun 66 78 89 97 105 109 119 127 134 137 (138). Neither levels off
+clearly, and the cause was not looked for: the lists and inboxes grow with the 26,000 writes, but a leak is not excluded. A run of some hours is needed.
+
+## State
+
+All of the brief is measured; the final report has gone to the coordinator. Not run: idle users at 2 GB and with 2 CPUs, more than 19,000
+users (the data set ends there), group commit in the idle, day and soak runs, group commit in most active cells, round 2 of 2 GB/1 CPU and of 4 cores.
