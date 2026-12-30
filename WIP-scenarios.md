@@ -105,7 +105,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   Fixed; the run above is the only finished job it hid (looked for logs without a last line).
 
 <!-- tables -->
-## Tables measured so far (20:30 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (20:40 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -148,11 +148,11 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | 256 MB | writes/s | **3,000 / 3,000** (177 (173–182) MB, 0.74 (0.74–0.75) cores); then: p95 over 50 ms |  |  |
 | 512 MB | idle users | **19,000+** (253 MB, 0 cores) |  |  |
 | 512 MB | active users | **13,000 / 13,000** (404 (399–409) MB, 0.63 (0.62–0.63) cores); then: p95 over 100 ms | **13,000+ / 14,500** (406 (403–409) MB, 0.74 (0.69–0.8) cores); then: p95 over 100 ms |  |
-| 512 MB | writes/s | **3,000 / 3,000** (195 (189–202) MB, 0.77 (0.77–0.78) cores); then: p95 over 50 ms | **4,000** (193 MB, 0.77 cores); then: p95 over 50 ms |  |
+| 512 MB | writes/s | **3,000 / 3,000** (195 (189–202) MB, 0.77 (0.77–0.78) cores); then: p95 over 50 ms | **4,000 / 3,000** (188 (184–193) MB, 0.78 (0.77–0.79) cores); then: p95 over 50 ms |  |
 | 1024 MB | idle users | **19,000+** (246 MB, 0.01 cores) |  |  |
 | 1024 MB | active users | **19,000+ / 19,000+** (597 (567–627) MB, 0.77 (0.76–0.79) cores) | **19,000+ / 19,000+** (608 (581–635) MB, 0.72 (0.71–0.74) cores) |  |
 | 2048 MB | active users | **19,000+** (650 MB, 0.79 cores) | **19,000+ / 19,000+** (622 (552–693) MB, 0.74 (0.72–0.77) cores) |  |
-| 2048 MB | writes/s |  | **3,000** (180 MB, 0.77 cores); then: p95 over 50 ms |  |
+| 2048 MB | writes/s |  | **3,000 / 2,500** (181 (180–182) MB, 0.76 (0.75–0.77) cores); then: p95 over 50 ms |  |
 | no limit | active users |  |  | **19,000+** (599 MB, 0.82 cores) |
 
 ### Grid: bun-gc
@@ -160,8 +160,8 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | memory |  | 1 CPU | 2 CPUs | 4 CPUs, shared with the load |
 |---|---|---|---|---|
 | 256 MB | writes/s | **3,000** (182 MB, 0.73 cores); then: p95 over 50 ms |  |  |
-| 512 MB | writes/s | **3,000 / 4,000** (182 (175–189) MB, 0.76 (0.74–0.78) cores); then: p95 over 50 ms | **4,000** (192 MB, 0.77 cores); then: p95 over 50 ms |  |
-| 2048 MB | writes/s |  | **5,000+** (190 MB, 0.79 cores) |  |
+| 512 MB | writes/s | **3,000 / 4,000** (182 (175–189) MB, 0.76 (0.74–0.78) cores); then: p95 over 50 ms | **4,000 / 3,500** (189 (186–192) MB, 0.78 (0.77–0.79) cores); then: falls behind (407 not sent: everything was being changed); p95 over 50 ms |  |
+| 2048 MB | writes/s |  | **5,000+ / 3,500** (189 (188–190) MB, 0.8 (0.79–0.81) cores); then: p95 over 50 ms |  |
 
 ### Grid: bun-cp
 
@@ -241,8 +241,6 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 ## Jobs still to run, in order (`m` = `./real_run_matrix.sh` with SKIP=1 under the lock)
 
 ```
-m LIMIT=590 REPS=1 CELLS=active STEPS=3000,4000,5000 PROFILES="256:0" SYSTEMS="c-gogc"
-m REPS=2 CELLS=foot PROFILES="512:0 0:all" SYSTEMS="bun c"
 m REPS=2 CELLS=day PROFILES=512:0 SYSTEMS="bun"
 m REPS=2 CELLS=day PROFILES=512:0 SYSTEMS="c"
 ```
