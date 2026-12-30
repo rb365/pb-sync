@@ -93,7 +93,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   40 users compared were equal to a fresh load.
 
 <!-- tables -->
-## Tables measured so far (17:48 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (17:58 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
