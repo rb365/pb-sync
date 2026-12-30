@@ -46,7 +46,7 @@ func (e *Engine) TypeScript() (src []byte, warnings []string, err error) {
 	var errs []error
 	for _, name := range sortedKeys(e.queries) {
 		r := e.queries[name]
-		row, warn, err := queryRow(r, s, &snap{tx})
+		row, warn, err := queryRow(r, s, &snap{tx: tx})
 		if err != nil {
 			errs = append(errs, fmt.Errorf("query %q: %w", name, err))
 			continue

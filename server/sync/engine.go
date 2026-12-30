@@ -7,12 +7,14 @@ package sync
 import (
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	gosync "sync"
 	"sync/atomic"
 	"time"
@@ -37,7 +39,12 @@ type Options struct {
 	GroupCommit  int                                  // >1: run up to this many waiting method calls in one transaction (writer.go); default off
 	Timing       bool                                 // record where the write path and the loop spend time (Engine.Timing)
 	LoopDelay    time.Duration                        // start an iteration at most this often after a wake-up (batches writes); default 0
-	PrepareStmts bool                                 // prepare the engine's statements once per write transaction (method.go stmtCache)
+	PrepareStmts bool                                 // prepare the engine's statements once per write transaction (direct.go dbxStmts)
+	Direct       bool                                 // run the engine's statements on the driver, prepared for the life of the connection (direct.go); needs WrapDriver
+	NoSavepoint  bool                                 // group commit: if a call fails, run every call of its batch again alone, as before savepoints (for comparison)
+	QueueCalls   int                                  // group commit: a connection's reader goes on while up to this many of its calls are waiting; default 0: it waits for each call
+	Checkpoint   bool                                 // do WAL checkpoints on a connection and goroutine of their own (checkpoint.go)
+	OpenWrite    func(dbPath string) (*sql.DB, error) // opens the connection for Checkpoint; default: modernc.org/sqlite
 	OpenRead     func(dbPath string) (*sql.DB, error) // opens the engine's read-only connections; default: modernc.org/sqlite
 	OpenREST     []string                             // collections whose PocketBase API rules are left alone (rest.go); default: none, "*": all
 
@@ -96,7 +103,7 @@ func (c *QueryCtx) HasRole(scope string, roles ...string) bool {
 	if c.desc != nil {
 		return c.desc.hasRole(scope, roles)
 	}
-	return hasRole(c.sn.tx.QueryRow, c.User, scope, roles)
+	return hasRole(c.sn.query, c.User, scope, roles)
 }
 
 // QueryRow runs a read in that snapshot. It is NOT tracked: the function is not
@@ -111,29 +118,37 @@ type MethodCtx struct {
 	User   string
 	CallID string
 
-	stmts *stmtCache // Options.PrepareStmts
+	e   *Engine
+	st  stmts
+	end bool // the method has returned
 }
 
 // HasRole reports whether the user has one of roles on scope (read in the method's transaction).
 func (c *MethodCtx) HasRole(scope string, roles ...string) bool {
-	if c.User == "" {
-		return false
-	}
-	var n int
-	err := c.stmts.query(c.App, "SELECT count(*) FROM roles WHERE user = {:u} AND scope = {:s} AND role IN (SELECT value FROM json_each({:r}))").
-		Bind(map[string]any{"u": c.User, "s": scope, "r": jsonList(roles)}).Row(&n)
-	return err == nil && n > 0
+	return hasRole(c.st.query, c.User, scope, roles)
 }
 
-func hasRole(queryRow func(string, ...any) *sql.Row, user, scope string, roles []string) bool {
-	if user == "" {
+func hasRole(query func(string, []any, func([]driver.Value) error) error, user, scope string, roles []string) (found bool) {
+	if user == "" || len(roles) == 0 {
 		return false
 	}
-	var n int
-	err := queryRow("SELECT count(*) FROM roles WHERE user = ? AND scope = ? AND role IN (SELECT value FROM json_each(?))",
-		user, scope, jsonList(roles)).Scan(&n)
-	return err == nil && n > 0
+	args := []any{user, scope}
+	for _, r := range roles {
+		args = append(args, r)
+	}
+	q := roleSQL2 // the usual number; no new string for it
+	if len(roles) != 2 {
+		q = roleSQL(len(roles))
+	}
+	err := query(q, args, func([]driver.Value) error { found = true; return nil })
+	return err == nil && found
 }
+
+func roleSQL(n int) string {
+	return "SELECT 1 FROM roles WHERE user = ? AND scope = ? AND role IN (?" + strings.Repeat(", ?", n-1) + ") LIMIT 1"
+}
+
+var roleSQL2 = roleSQL(2)
 
 // QueryFunc checks roles and returns the query tree for the arguments.
 type QueryFunc func(c *QueryCtx, a Args) (*Node, error)
@@ -163,6 +178,13 @@ type Engine struct {
 	connSeq atomic.Uint64
 	writer  *groupWriter // Options.GroupCommit
 	timing  *timing      // Options.Timing; nil records nothing
+
+	checkpoints *checkpointer // Options.Checkpoint; nil without
+
+	// the thin record API (thin.go); thin and thinSeen are used only while holding the write connection
+	thin        map[string]*thinTable
+	thinSeen    uint64
+	thinVersion atomic.Uint64
 
 	panics    atomic.Uint64 // recovered panics
 	testPanic atomic.Bool   // PanicNextBatch
@@ -334,6 +356,10 @@ func (e *Engine) Start() error {
 	}
 	e.pos.Store(pos)
 	e.lastPrune = time.Now()
+	e.bindThin()
+	if err := e.startCheckpoints(); err != nil {
+		return fmt.Errorf("checkpoints: %w", err)
+	}
 	go e.loop()
 	e.startWriter()
 	return nil
@@ -362,6 +388,15 @@ func (e *Engine) Stop() {
 	}
 	close(e.stop)
 	<-e.done
+	if e.writer != nil {
+		select {
+		case <-e.writer.ended:
+		case <-time.After(5 * time.Second): // in a method that takes long
+		}
+	}
+	if e.checkpoints != nil {
+		<-e.checkpoints.done
+	}
 	if e.rdb != nil {
 		e.rdb.Close()
 	}
@@ -400,6 +435,6 @@ func (e *Engine) Resolve(user, name string, args Args) (*Node, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	node, _, err := e.resolve(name, qf, &QueryCtx{User: user, sn: &snap{tx}, e: e}, raw)
+	node, _, err := e.resolve(name, qf, &QueryCtx{User: user, sn: e.snap(tx), e: e}, raw)
 	return node, err
 }

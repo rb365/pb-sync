@@ -114,7 +114,7 @@ func (p *presence) run(m *member) (a admission, again bool, err error) {
 		return a, false, err
 	}
 	defer tx.Rollback()
-	ctx := &QueryCtx{User: m.c.user, sn: &snap{tx}, e: p.e}
+	ctx := &QueryCtx{User: m.c.user, sn: p.e.snap(tx), e: p.e}
 	r, err := p.fns[m.name].run(ctx, m.args)
 	if err != nil {
 		return a, false, err

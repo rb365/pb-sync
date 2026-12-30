@@ -1,12 +1,10 @@
 package sync
 
 import (
-	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
-	"errors"
 	"time"
 
-	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -22,7 +20,7 @@ type callJob struct {
 	dupResult string
 	err       error
 	settled   bool          // the outcome is known: committed, or err is set
-	done      chan struct{} // group commit: closed when the job is finished
+	done      chan struct{} // group commit: closed when the job is finished; nil with Options.QueueCalls
 }
 
 // call runs a method for a connection. On commit the same transaction has
@@ -32,7 +30,6 @@ type callJob struct {
 // delivered once the loop has passed the original commit. Errors (nothing
 // committed) are answered without waiting for the log.
 func (e *Engine) call(c *conn, id, name string, args json.RawMessage) {
-	defer e.Notify()
 	answer := func(seq uint64, msg []byte) {
 		e.push(request{kind: reqAck, c: c, seq: seq, msg: msg})
 	}
@@ -50,19 +47,31 @@ func (e *Engine) call(c *conn, id, name string, args json.RawMessage) {
 	// take the database's single writer.
 	if j.fn, j.err = e.bind(m, name, args); j.err != nil {
 		e.findRefused(j)
-	} else if e.writer != nil {
-		e.writer.submit(j)
-	} else {
+	} else if e.writer == nil {
 		e.runSolo(j)
+	} else if c.slots != nil {
+		e.writer.enqueue(j) // which answers, too
+		return
+	} else {
+		e.writer.submit(j)
+	}
+	e.Notify()
+	e.answer(j)
+}
+
+// answer has the loop send the acknowledgement of a finished call, except of
+// one that has just committed: the loop finds its marker.
+func (e *Engine) answer(j *callJob) {
+	answer := func(seq uint64, msg []byte) {
+		e.push(request{kind: reqAck, c: j.c, seq: seq, msg: msg})
 	}
 	switch {
 	case j.err != nil:
 		code, msg := errorCode(j.err)
-		answer(0, ackError(id, code, msg))
+		answer(0, ackError(j.id, code, msg))
 	case j.dupSeq > 0:
-		answer(j.dupSeq, ackResult(id, json.RawMessage(j.dupResult)))
+		answer(j.dupSeq, ackResult(j.id, j.dupResult))
 	}
-	// otherwise the loop answers from the marker
 }
 
 // bind checks a call's arguments.
@@ -83,29 +92,32 @@ func (e *Engine) bind(m *methodReg, name string, args json.RawMessage) (fn bound
 // acknowledgement was lost: the client must not be told that it failed.
 func (e *Engine) findRefused(j *callJob) {
 	refused := j.err
-	if j.err = storedCall(e.app.ConcurrentDB().NewQuery(storedCallSQL), j); errors.Is(j.err, sql.ErrNoRows) {
+	st := &dbxStmts{db: e.app.ConcurrentDB()}
+	if found, err := storedCall(st, j); found || err != nil {
+		j.err = err
+	} else {
 		j.err = refused
 	}
 }
 
-const storedCallSQL = "SELECT user, result, seq FROM _calls WHERE id = {:id}"
-
-// storedCall loads the outcome of an earlier call with the job's id;
-// sql.ErrNoRows: there is none.
-func storedCall(q *dbx.Query, j *callJob) error {
+// storedCall loads the outcome of an earlier call with the job's id.
+func storedCall(st stmts, j *callJob) (found bool, err error) {
 	var user string
-	err := q.Bind(dbx.Params{"id": j.id}).Row(&user, &j.dupResult, &j.dupSeq)
-	if err == nil && user != j.c.user {
+	err = st.query("SELECT user, result, seq FROM _calls WHERE id = ?", []any{j.id}, func(v []driver.Value) error {
+		found, user, j.dupResult, j.dupSeq = true, text(v[0]), text(v[1]), uint64(integer(v[2]))
+		return nil
+	})
+	if err == nil && found && user != j.c.user {
 		j.dupSeq = 0
-		return &Error{"conflict", "call id used by another user"}
+		return true, &Error{"conflict", "call id used by another user"}
 	}
-	return err
+	return found, err
 }
 
 // runSolo runs one call in a transaction of its own.
 func (e *Engine) runSolo(j *callJob) {
 	var tt txTimes
-	err := e.inTx(&tt, func(tx core.App) error { return e.runCall(tx, e.newStmtCache(tx), j) })
+	err := e.inTx(&tt, func(tx core.App) error { return e.runCall(tx, e.stmts(tx), j) })
 	if j.err == nil {
 		j.err = err // the commit failed
 	}
@@ -120,6 +132,7 @@ func (e *Engine) runSolo(j *callJob) {
 // or a panic in one of them is only logged. The calls have taken effect then,
 // and the loop will acknowledge them.
 func (e *Engine) inTx(tt *txTimes, fn func(tx core.App) error) (err error) {
+	thin := e.thinVersion.Load()
 	defer func() {
 		if r := recover(); r != nil {
 			e.panicked("a write transaction", r)
@@ -129,6 +142,9 @@ func (e *Engine) inTx(tt *txTimes, fn func(tx core.App) error) (err error) {
 			e.app.Logger().Error("pbsync: after-commit hook failed", "error", err)
 			err = nil
 		}
+		if err != nil {
+			e.forgetThin(thin)
+		}
 	}()
 	return e.app.RunInTransaction(func(tx core.App) error {
 		tt.begin(tx)
@@ -137,51 +153,28 @@ func (e *Engine) inTx(tt *txTimes, fn func(tx core.App) error) (err error) {
 	})
 }
 
-// stmtCache prepares the engine's own statements (duplicate check, marker,
-// _calls row, MethodCtx.HasRole) once per transaction and reuses them for
-// every call in it (Options.PrepareStmts; it pays off with group commit).
-// The statements belong to the transaction and are closed with it.
-type stmtCache struct {
-	tx core.App
-	m  map[string]*dbx.Query
-}
-
-func (e *Engine) newStmtCache(tx core.App) *stmtCache {
-	if !e.opts.PrepareStmts {
-		return nil
-	}
-	return &stmtCache{tx: tx, m: map[string]*dbx.Query{}}
-}
-
-// query returns a query for sql in tx: prepared once per transaction with a
-// cache, built anew without one.
-func (sc *stmtCache) query(tx core.App, sql string) *dbx.Query {
-	if sc == nil {
-		return tx.DB().NewQuery(sql)
-	}
-	q := sc.m[sql]
-	if q == nil {
-		q = sc.tx.DB().NewQuery(sql).Prepare()
-		sc.m[sql] = q
-	}
-	return q
-}
-
 // runCall runs one call inside tx: the duplicate check, the method, and the
 // '_call' marker and _calls row. A method error is stored in j.err and returned.
-func (e *Engine) runCall(tx core.App, sc *stmtCache, j *callJob) (err error) {
+func (e *Engine) runCall(tx core.App, st stmts, j *callJob) (err error) {
+	thin := e.thinVersion.Load()
 	defer func() {
 		if r := recover(); r != nil {
 			e.panicked("method "+j.name, r)
 			err = errPanic()
 		}
+		if err != nil {
+			e.forgetThin(thin)
+		}
 		j.err = err
 	}()
-	// nil: a retried call, no new effects
-	if err = storedCall(sc.query(tx, storedCallSQL), j); !errors.Is(err, sql.ErrNoRows) {
-		return err
+	if found, err := storedCall(st, j); found || err != nil {
+		return err // nil: a retried call, no new effects
 	}
-	res, err := j.fn(&MethodCtx{App: tx, User: j.c.user, CallID: j.id, stmts: sc})
+	ctx := &MethodCtx{App: tx, User: j.c.user, CallID: j.id, e: e, st: st}
+	t0 := e.timing.now()
+	res, err := j.fn(ctx)
+	ctx.end = true
+	e.timing.method(t0)
 	if err != nil {
 		return err
 	}
@@ -189,17 +182,11 @@ func (e *Engine) runCall(tx core.App, sc *stmtCache, j *callJob) (err error) {
 	if err != nil {
 		return err
 	}
-	marker, _ := json.Marshal(map[string]any{"conn": j.c.id, "result": json.RawMessage(result)})
-	r, err := sc.query(tx, "INSERT INTO _changes (tbl, rid, old, new) VALUES ('_call', {:id}, NULL, {:m})").
-		Bind(dbx.Params{"id": j.id, "m": string(marker)}).Execute()
+	seq, _, err := st.exec("INSERT INTO _changes (tbl, rid, old, new) VALUES ('_call', ?, NULL, ?)", j.id, callMarker(j.c.id, result))
 	if err != nil {
 		return err
 	}
-	seq, err := r.LastInsertId()
-	if err != nil {
-		return err
-	}
-	_, err = sc.query(tx, "INSERT INTO _calls (id, user, result, seq, created) VALUES ({:id}, {:u}, {:r}, {:s}, {:t})").
-		Bind(dbx.Params{"id": j.id, "u": j.c.user, "r": string(result), "s": seq, "t": time.Now().UnixMilli()}).Execute()
+	_, _, err = st.exec("INSERT INTO _calls (id, user, result, seq, created) VALUES (?, ?, ?, ?, ?)",
+		j.id, j.c.user, string(result), seq, time.Now().UnixMilli())
 	return err
 }

@@ -42,7 +42,7 @@ func main() {
 	app := pocketbase.NewWithConfig(pocketbase.Config{DBConnect: db.connect})
 	var syncFlag, rules string
 	var opts pbsync.Options
-	opts.OpenRead = nativeOpenRead
+	opts.OpenRead, opts.OpenWrite = nativeOpenRead, nativeOpenWrite
 	flags := app.RootCmd.PersistentFlags()
 	flags.StringVar(&syncFlag, "sync", "on", "serve: on = sync engine, off = plain PocketBase without triggers")
 	flags.StringVar(&opts.Mode, "mode", "incremental", "serve: incremental|rerun")
@@ -55,6 +55,11 @@ func main() {
 	flags.BoolVar(&opts.Timing, "timing", false, "serve: record write-path and loop timings (served with --pprof at /debug/pbsync/timing)")
 	flags.DurationVar(&opts.LoopDelay, "loop-delay", 0, "serve: start a loop iteration at most this often after a wake-up, e.g. 2ms (batches writes into fewer iterations and frames)")
 	flags.BoolVar(&opts.PrepareStmts, "prepare", false, "serve: prepare the engine's statements (and MethodCtx.HasRole) once per write transaction; pays off with --group-commit")
+	flags.BoolVar(&opts.Direct, "direct", false, "serve: run the engine's statements on the SQLite driver, prepared for the life of the connection")
+	flags.BoolVar(&thinMethods, "thin", false, "serve: the demo's methods use the thin record API (sync/thin.go) instead of PocketBase's records")
+	flags.BoolVar(&opts.NoSavepoint, "no-savepoints", false, "serve: with --group-commit, run every call of a batch again when one fails, instead of a savepoint per call (for comparison)")
+	flags.IntVar(&opts.QueueCalls, "queue-calls", 0, "serve: with --group-commit, how many calls of one connection may wait for the writer at once; 0 = its reader waits for each call")
+	flags.BoolVar(&opts.Checkpoint, "checkpoint-thread", false, "serve: do WAL checkpoints on a connection and goroutine of their own; the log may grow to about 70 MB under load")
 	flags.BoolVar(&rawSend, "raw-send", false, "serve: messages.send inserts with SQL instead of PocketBase's App.Save")
 	var pprofAddr string
 	var blockRate int
@@ -63,6 +68,8 @@ func main() {
 	flags.StringVar(&db.sync, "db-sync", "", "SQLite PRAGMA synchronous for PocketBase's connections (default: PocketBase's NORMAL)")
 	flags.Int64Var(&db.mmap, "db-mmap", 0, "SQLite PRAGMA mmap_size in bytes (default: off)")
 	flags.IntVar(&db.checkpoint, "db-checkpoint", 0, "SQLite PRAGMA wal_autocheckpoint in pages (default: SQLite's 1000)")
+
+	flags.IntVar(&db.stmts, "db-stmts", defaultStmts, "C driver: prepared statements each connection keeps for reuse, those of PocketBase included; 0 = none")
 
 	app.OnBootstrap().BindFunc(func(e *core.BootstrapEvent) error {
 		if err := e.Next(); err != nil {
@@ -142,14 +149,17 @@ func main() {
 			startPprof(pprofAddr, blockRate, eng)
 		}
 		if eng != nil {
-			log.Printf("pbsync: sync on, driver=%s mode=%s verify=%v index=%v group-commit=%d prepare=%v loop-delay=%s raw-send=%v build=%s",
-				driverName, opts.Mode, opts.Verify, !opts.NoIndex, opts.GroupCommit, opts.PrepareStmts, opts.LoopDelay, rawSend, eng.Build())
+			log.Printf("pbsync: sync on, driver=%s mode=%s verify=%v index=%v group-commit=%d prepare=%v direct=%v thin=%v queue-calls=%d checkpoint-thread=%v loop-delay=%s raw-send=%v build=%s",
+				driverName, opts.Mode, opts.Verify, !opts.NoIndex, opts.GroupCommit, opts.PrepareStmts, opts.Direct, thinMethods, opts.QueueCalls, opts.Checkpoint, opts.LoopDelay, rawSend, eng.Build())
 		} else {
 			log.Printf("pbsync: sync off (plain PocketBase)")
 		}
 		return se.Next()
 	})
 
+	// PocketBase opens the database before it parses the flags; the --db-* ones
+	// must be known by then. (Mistakes are reported by the second parse.)
+	_ = app.RootCmd.ParseFlags(os.Args[1:])
 	if err := app.Start(); err != nil {
 		log.Fatal(err)
 	}

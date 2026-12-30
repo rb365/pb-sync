@@ -22,6 +22,9 @@ type level struct {
 	ones   []int    // child levels of kind One; a row's held.out follows this order
 	manys  []int    // child levels of kind Many
 	slot   int      // One level: position in the parent's ones
+
+	sqlOne, sqlMany string   // readLevel's and readByIds' statements, built at first use
+	keys            []string // for project: the names of the fields sent, as they appear in the JSON object
 }
 
 // plan is a resolved, validated query tree.
@@ -158,6 +161,13 @@ func (p *plan) add(n *Node, parent int, s schema) error {
 		l.send = append(l.send, f)
 	}
 	sort.Strings(l.send)
+	for i, f := range l.send {
+		k := jq(f) + ":"
+		if i > 0 {
+			k = "," + k
+		}
+		l.keys = append(l.keys, k)
+	}
 	for _, c := range n.Children {
 		ci := len(p.levels)
 		if c.Kind == One {

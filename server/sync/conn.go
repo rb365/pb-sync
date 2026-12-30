@@ -30,6 +30,8 @@ type conn struct {
 	joins  map[string]*member // presence joins by client id; nil until the first
 	ping   *time.Timer        // heartbeat; nil with Options.Ping < 0
 
+	slots chan struct{} // Options.QueueCalls: one element for each of its calls in the writer's queue; nil without
+
 	expelled atomic.Bool // the login has ended: the reader ignores what still arrives
 }
 
@@ -161,6 +163,9 @@ func (e *Engine) accept(ws *websocket.Conn) {
 	_ = ws.SetReadDeadline(time.Time{})
 	c := &conn{id: e.connSeq.Add(1), user: l.user, coll: l.coll, login: l, ws: ws,
 		send: newSendQueue(), subs: map[string]*connSub{}}
+	if e.writer != nil && e.opts.QueueCalls > 0 {
+		c.slots = make(chan struct{}, e.opts.QueueCalls)
+	}
 	hello := `{"t":"hello","user":` + jq(c.user) + `,"build":` + jq(e.opts.Build) + `,"max":` + strconv.Itoa(maxMessage) + `}`
 	if err := ws.WriteMessage(websocket.TextMessage, []byte(hello)); err != nil {
 		ws.Close()
@@ -249,7 +254,8 @@ func (e *Engine) readAll(c *conn) {
 		case "call":
 			// Inline, not in a goroutine: calls from one connection run in the
 			// order they were sent (as Meteor does), at the cost of not reading
-			// that connection's next message until the method returns.
+			// that connection's next message until the method returns, or with
+			// Options.QueueCalls until few enough of them are waiting.
 			e.call(c, m.ID, m.M, m.Args)
 		case "pjoin": // inline as well: a pset after it finds the join
 			e.presence.join(c, m.ID, m.P, m.Args, m.State)

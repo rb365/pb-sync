@@ -44,7 +44,7 @@ func newTestServer(t *testing.T, opts pbsync.Options, agents, convs, msgs int, e
 	t.Helper()
 	ts := &testServer{t: t}
 	opts = writePathOptions(t, opts)
-	opts.OpenRead = nativeOpenRead // -tags mattn: the C SQLite driver
+	opts.OpenRead, opts.OpenWrite = nativeOpenRead, nativeOpenWrite
 	app := core.NewBaseApp(core.BaseAppConfig{DataDir: t.TempDir(), DBConnect: nativeConnect})
 	if err := app.Bootstrap(); err != nil {
 		t.Fatal(err)
@@ -668,6 +668,15 @@ func writePathOptions(t *testing.T, opts pbsync.Options) pbsync.Options {
 	opts.PrepareStmts = opts.PrepareStmts || os.Getenv("PBSYNC_TEST_PREPARE") == "1"
 	if d, err := time.ParseDuration(os.Getenv("PBSYNC_TEST_LOOP_DELAY")); err == nil {
 		opts.LoopDelay = d
+	}
+	if n, _ := strconv.Atoi(os.Getenv("PBSYNC_TEST_QUEUE_CALLS")); n > 0 {
+		opts.QueueCalls = n
+	}
+	opts.Direct = opts.Direct || os.Getenv("PBSYNC_TEST_DIRECT") == "1"
+	opts.Checkpoint = opts.Checkpoint || os.Getenv("PBSYNC_TEST_CHECKPOINT") == "1"
+	if os.Getenv("PBSYNC_TEST_THIN") == "1" {
+		thinMethods = true
+		t.Cleanup(func() { thinMethods = false })
 	}
 	if os.Getenv("PBSYNC_TEST_RAW_SEND") == "1" {
 		rawSend = true
