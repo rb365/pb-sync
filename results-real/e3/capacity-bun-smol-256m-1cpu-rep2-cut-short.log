@@ -1,0 +1,7 @@
+19:03:42.381 capacity bun-smol-256m-1cpu rep 2: started in 113 ms
+19:04:13.111 active: users 7000 rate 0 open 6961 ok=true  | rss 195 cg 253 MB, cores 0.34 (load 0.39), 495 writes/s, deliver p50 0.8 p95 5.4 max 29, health 1 ms, disk faults 0/s, drops 0 deaths 0 errors 0
+19:04:31.772 active: users 8000 rate 0 open 7948 ok=true  | rss 218 cg 256 MB, cores 0.49 (load 0.43), 569 writes/s, deliver p50 1.2 p95 12.6 max 55, health 11 ms, disk faults 24/s, drops 0 deaths 0 errors 0
+19:04:51.212 active: users 9000 rate 0 open 8922 ok=false p95 over 100 ms | rss 239 cg 256 MB, cores 0.58 (load 0.34), 595 writes/s, deliver p50 29.2 p95 664.3 max 1116, health 362 ms, disk faults 306/s, drops 0 deaths 0 errors 0
+19:05:01.218 at the limit (all back after 0.0 s): users 9000 rate 0 open 8806 ok=false  | rss 244 cg 256 MB, cores 0.43 (load 0.17), 232 writes/s, deliver p50 1159.1 p95 1746.0 max 2206, health -1 ms, disk faults 2157/s, drops 0 deaths 0 errors 0
+19:06:09.316 half the users (all back after -1.0 s): users 4500 rate 0 open 4186 ok=false 720 of 4500 users have no data after 10s | rss 245 cg 256 MB, cores 0.14 (load 0.05), 0 writes/s, deliver p50 0.0 p95 0.0 max 0, health -1 ms, disk faults 1616/s, drops 0 deaths 0 errors 2790
+19:11:11.119 THE SERVER DIED: signal: killed oom=true

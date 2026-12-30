@@ -96,12 +96,16 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   `capacity-bun-256m-1cpu-rep2-cut-short.log`). 8,000 users were fine; with 9,000 p95 was 1.3 s; from 17:48:58 the
   server answered nothing (0 writes/s, 2,000 disk faults/s), also after half of the users had left, until the
   kernel killed it at 18:00:30, 11.5 minutes later. The 15-minute timeout then ended the run. Round 1 did the same for
-  about 4 minutes. With `--smol` (1 round) and with 2 CPUs (round 1) the kill came sooner and it recovered; 2 CPUs, round 2: slow, not dead.
+  about 4 minutes. `--smol` does not prevent it: round 1 killed soon and recovered, round 2 answered nothing from
+  about 19:05 until the kill at 19:11:11 and the run was cut short at 590 s, checks not run (`capacity-bun-smol-256m-1cpu-rep2-cut-short.log`).
+  2 CPUs: round 1 killed soon and recovered, round 2 slow (p95 126-202 ms), not dead.
+- Go at 256 MB with GOMEMLIMIT=204MiB: 7,000 idle users without a kill (1 round; default: died there in both rounds and, in
+  round 2, still looped with half the users); 5,000 active: p95 127 ms then one kill (round 1), p95 73 ms and no kill (round 2); default: crash loop in both.
 - Until 18:50 UTC `real_run_matrix.sh` printed `exit=0` for every run, whatever happened (`$(date)` reset `$?`).
   Fixed; the run above is the only finished job it hid (looked for logs without a last line).
 
 <!-- tables -->
-## Tables measured so far (19:42 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (19:52 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -113,6 +117,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | 512 MB | idle users | **13,000+ / 15,000** (470 (454–485) MB, 0.13 (0.12–0.14) cores); then: the server died |  |  |
 | 512 MB | active users | **7,000 / 6,000** (364 (326–402) MB, 0.7 (0.7–0.7) cores); then: p95 over 100 ms | **9,000 / 9,000** (485 (480–489) MB, 1.18 (1.13–1.23) cores); then: the server died |  |
 | 512 MB | writes/s | **1,000** (132 MB, 0.9 cores); then: p95 over 50 ms | **1,300** (152 MB, 1.3 cores); then: p95 over 50 ms |  |
+| 1024 MB | idle users | **19,000+** (618 MB, 0.1 cores) |  |  |
 | 1024 MB | active users | **7,000 / 7,000** (373 (372–374) MB, 0.74 (0.69–0.8) cores); then: p95 over 100 ms | **11,000 / 11,000** (583 (577–590) MB, 1.32 (1.26–1.37) cores); then: p95 over 100 ms |  |
 | 2048 MB | active users | **7,000** (373 MB, 0.75 cores); then: p95 over 100 ms | **11,000 / 11,000** (590 (582–598) MB, 1.32 (1.3–1.35) cores); then: p95 over 100 ms |  |
 | 2048 MB | writes/s |  | **1,300** (150 MB, 1.29 cores); then: p95 over 50 ms |  |
@@ -143,6 +148,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | 512 MB | idle users | **19,000+** (253 MB, 0 cores) |  |  |
 | 512 MB | active users | **13,000 / 13,000** (404 (399–409) MB, 0.63 (0.62–0.63) cores); then: p95 over 100 ms | **13,000+ / 14,500** (406 (403–409) MB, 0.74 (0.69–0.8) cores); then: p95 over 100 ms |  |
 | 512 MB | writes/s | **3,000** (202 MB, 0.77 cores); then: p95 over 50 ms | **4,000** (193 MB, 0.77 cores); then: p95 over 50 ms |  |
+| 1024 MB | idle users | **19,000+** (246 MB, 0.01 cores) |  |  |
 | 1024 MB | active users | **19,000+ / 19,000+** (597 (567–627) MB, 0.77 (0.76–0.79) cores) | **19,000+ / 19,000+** (608 (581–635) MB, 0.72 (0.71–0.74) cores) |  |
 | 2048 MB | active users | **19,000+** (650 MB, 0.79 cores) | **19,000+ / 19,000+** (622 (552–693) MB, 0.74 (0.72–0.77) cores) |  |
 | 2048 MB | writes/s |  | **3,000** (180 MB, 0.77 cores); then: p95 over 50 ms |  |
@@ -154,6 +160,12 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 |---|---|---|---|---|
 | 512 MB | writes/s | **3,000** (175 MB, 0.74 cores); then: p95 over 50 ms | **4,000** (192 MB, 0.77 cores); then: p95 over 50 ms |  |
 | 2048 MB | writes/s |  | **5,000+** (190 MB, 0.79 cores) |  |
+
+### Grid: bun-cp
+
+| memory |  | 1 CPU | 2 CPUs | 4 CPUs, shared with the load |
+|---|---|---|---|---|
+| 512 MB | writes/s | **3,000** (174 MB, 0.89 cores); then: p95 over 50 ms | **4,000** (192 MB, 0.98 cores); then: p95 over 50 ms |  |
 
 ### Grid: bun-smol
 
@@ -227,8 +239,6 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 ## Jobs still to run, in order (`m` = `./real_run_matrix.sh` with SKIP=1 under the lock)
 
 ```
-m LIMIT=590 REPS=2 CELLS=rate STEPS=400,800,1000,1300,1600,2000 PROFILES="256:0" SYSTEMS="c c-gc"
-m LIMIT=590 REPS=2 CELLS=rate STEPS=400,800,1000,1300,1600,2000 PROFILES="512:0" SYSTEMS="c c-gc"
 m LIMIT=590 REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="256:0" SYSTEMS="bun bun-gc"
 m LIMIT=590 REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="512:0" SYSTEMS="bun bun-gc"
 m LIMIT=590 REPS=2 CELLS=rate STEPS=800,1300,1600,2000,2500 PROFILES="512:0,1" SYSTEMS="c c-gc"
