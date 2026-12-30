@@ -182,14 +182,17 @@ func TestQueueCalls(t *testing.T) {
 		}
 		c.send(map[string]any{"t": "call", "id": fmt.Sprintf("q%d", i), "m": "messages.send", "args": args})
 	}
-	c.send(map[string]any{"t": "call", "id": "q0", "m": "messages.send", "args": map[string]any{"conversation": cid(1), "text": "again"}})
+	twin := dial(t, ts, uid(1)) // (the test client accepts only one answer per id)
+	twin.send(map[string]any{"t": "call", "id": "q0", "m": "messages.send", "args": map[string]any{"conversation": cid(1), "text": "again"}})
 	for i := 0; i < n; i++ {
 		a, bad := c.waitAck(fmt.Sprintf("q%d", i)), i%10 == 7 || i%10 == 8
 		if (a.err != nil) != bad {
 			t.Errorf("call %d: %+v", i, a.err)
 		}
 	}
-	c.call("test.barrier", nil)
+	if a, b := c.waitAck("q0"), twin.waitAck("q0"); string(a.result) != string(b.result) {
+		t.Errorf("a repeated call got %s, the first %s", b.result, a.result)
+	}
 	var texts []string
 	if err := ts.app.DB().NewQuery("SELECT json_extract(new, '$.text') FROM _changes WHERE tbl = 'messages' ORDER BY seq").Column(&texts); err != nil {
 		t.Fatal(err)

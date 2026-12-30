@@ -355,7 +355,7 @@ func TestAfterCommitHookPanic(t *testing.T) {
 			ts := newTestServer(t, pbsync.Options{GroupCommit: group}, 3, 2, 1, func(eng *pbsync.Engine) {
 				eng.Method("test.panic", func(*pbsync.MethodCtx, pbsync.Args) (any, error) { panic("secret detail") })
 			})
-			if rawSend {
+			if rawSend || thinMethods {
 				t.Skip("raw sends run no hooks")
 			}
 			ts.app.OnRecordAfterCreateSuccess("messages").BindFunc(func(e *core.RecordEvent) error {

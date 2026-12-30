@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"bytes"
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
@@ -549,15 +550,21 @@ func (c *MethodCtx) check(tf *thinField, v any) (x any, why string, err error) {
 			return "", nil
 		})
 	case *core.JSONField:
-		b, err := json.Marshal(v)
-		if err != nil {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if enc.Encode(v) != nil {
 			return nil, "must be a JSON value", nil
 		}
+		b := bytes.TrimSpace(buf.Bytes())
 		if int64(len(b)) > f.CalculateMaxBodySize() {
 			return nil, fmt.Sprintf("must be no more than %d bytes", f.CalculateMaxBodySize()), nil
 		}
 		if f.Required && slices.Contains([]string{"null", `""`, "[]", "{}"}, string(b)) {
 			return nil, blank, nil
+		}
+		if string(b) == "null" {
+			return nil, "", nil
 		}
 		return string(b), "", nil
 	case *core.GeoPointField:

@@ -28,3 +28,7 @@ Notes for whoever continues. Machine of 30 December (4 vCPU Xeon 2.10 GHz); comp
 | after-commit hooks | 6 | 4 |
 | loop, whole | 137 | 48 |
 | writes/s | 1,511 | 3,489 |
+
+First run of all steps together (1 run each, same cell): 4,094 writes/s and 8.1 s CPU without group
+commit (`--direct --thin --checkpoint-thread`), 9,033 writes/s and 3.7 s CPU with
+`--group-commit 32 --queue-calls 16` added.
