@@ -339,7 +339,7 @@ func (e *Engine) readAll(c *conn) {
 func (e *Engine) write(c *conn) {
 	ok := e.guard("a connection's writer", c.writeAll)
 	c.closeNow()
-	if !ok {
+	if !ok && c.send != nil {
 		e.guard("the end of a connection's writer", c.discard)
 	}
 }
