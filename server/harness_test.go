@@ -44,7 +44,7 @@ func newTestServer(t *testing.T, opts pbsync.Options, agents, convs, msgs int, e
 	t.Helper()
 	ts := &testServer{t: t}
 	opts = writePathOptions(t, opts)
-	opts.OpenRead = nativeOpenRead // -tags mattn: the C SQLite driver
+	opts.OpenRead, opts.OpenWrite = nativeOpenRead, nativeOpenWrite
 	app := core.NewBaseApp(core.BaseAppConfig{DataDir: t.TempDir(), DBConnect: nativeConnect})
 	if err := app.Bootstrap(); err != nil {
 		t.Fatal(err)
@@ -80,6 +80,9 @@ func newTestServer(t *testing.T, opts pbsync.Options, agents, convs, msgs int, e
 	}
 	if err := eng.Start(); err != nil {
 		t.Fatal(err)
+	}
+	if opts.Direct && !eng.Direct() {
+		t.Fatal("Options.Direct is set and has no effect: the test database is not opened with the wrapped driver")
 	}
 	eng.BindHooks()
 	r.GET("/sync", eng.HandleWS)
@@ -660,6 +663,7 @@ func compareStore(got, want []map[string]mRow) string {
 // the whole suite can run with each of them on:
 //
 //	PBSYNC_TEST_GROUP_COMMIT=16 PBSYNC_TEST_RAW_SEND=1 PBSYNC_TEST_TIMING=1 PBSYNC_TEST_PREPARE=1 PBSYNC_TEST_LOOP_DELAY=2ms go test ./...
+//	PBSYNC_TEST_DIRECT=0 PBSYNC_TEST_THIN=1 PBSYNC_TEST_CHECKPOINT=1 PBSYNC_TEST_SEND_WAIT=1 PBSYNC_TEST_QUEUE_CALLS=16
 func writePathOptions(t *testing.T, opts pbsync.Options) pbsync.Options {
 	if n, _ := strconv.Atoi(os.Getenv("PBSYNC_TEST_GROUP_COMMIT")); n > 0 {
 		opts.GroupCommit = n
@@ -668,6 +672,19 @@ func writePathOptions(t *testing.T, opts pbsync.Options) pbsync.Options {
 	opts.PrepareStmts = opts.PrepareStmts || os.Getenv("PBSYNC_TEST_PREPARE") == "1"
 	if d, err := time.ParseDuration(os.Getenv("PBSYNC_TEST_LOOP_DELAY")); err == nil {
 		opts.LoopDelay = d
+	}
+	if n, _ := strconv.Atoi(os.Getenv("PBSYNC_TEST_QUEUE_CALLS")); n > 0 {
+		opts.QueueCalls = n
+	}
+	if os.Getenv("PBSYNC_TEST_SEND_WAIT") == "1" {
+		opts.SendWait = 4 * time.Millisecond
+	}
+	// On by default, as in the server; PBSYNC_TEST_DIRECT=0 runs the suite through dbx.
+	opts.Direct = os.Getenv("PBSYNC_TEST_DIRECT") != "0"
+	opts.Checkpoint = opts.Checkpoint || os.Getenv("PBSYNC_TEST_CHECKPOINT") == "1"
+	if os.Getenv("PBSYNC_TEST_THIN") == "1" {
+		thinMethods = true
+		t.Cleanup(func() { thinMethods = false })
 	}
 	if os.Getenv("PBSYNC_TEST_RAW_SEND") == "1" {
 		rawSend = true

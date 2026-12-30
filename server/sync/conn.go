@@ -30,7 +30,35 @@ type conn struct {
 	joins  map[string]*member // presence joins by client id; nil until the first
 	ping   *time.Timer        // heartbeat; nil with Options.Ping < 0
 
+	slots chan struct{} // Options.QueueCalls: one element for each of its calls in the writer's queue; nil without
+
 	expelled atomic.Bool // the login has ended: the reader ignores what still arrives
+}
+
+// message is one outgoing WebSocket message, in pieces. Several messages may share a piece.
+type message [][]byte
+
+func (m message) len() (n int) {
+	for _, p := range m {
+		n += len(p)
+	}
+	return n
+}
+
+func (m message) write(ws *websocket.Conn) error {
+	if len(m) == 1 {
+		return ws.WriteMessage(websocket.TextMessage, m[0])
+	}
+	w, err := ws.NextWriter(websocket.TextMessage)
+	if err != nil {
+		return err
+	}
+	for _, p := range m {
+		if _, err := w.Write(p); err != nil {
+			return err
+		}
+	}
+	return w.Close()
 }
 
 // sendQueue holds a connection's outgoing frames: filled by the loop and by
@@ -39,12 +67,50 @@ type conn struct {
 // 1024 frames, most of the memory of an idle connection.
 type sendQueue struct {
 	mu     gosync.Mutex
-	q      [][]byte
+	q      []message
 	closed bool
+	unsent *unsent
 	wake   chan struct{} // capacity 1: something to take, or closed
 }
 
-func newSendQueue() *sendQueue { return &sendQueue{wake: make(chan struct{}, 1)} }
+func newSendQueue(u *unsent) *sendQueue { return &sendQueue{unsent: u, wake: make(chan struct{}, 1)} }
+
+// unsent counts the frames that wait for a connection's writer or are being
+// written (Options.SendWait). While most of the last iteration's are, another
+// iteration would only put more frames in front of the same sockets. One that starts
+// a little later has the changes of more writes in one frame per connection.
+type unsent struct {
+	n     atomic.Int64
+	few   atomic.Int64  // go on when no more than this are left
+	fewer chan struct{} // capacity 1
+}
+
+func (u *unsent) add(d int) {
+	if n := u.n.Add(int64(d)); d < 0 && n <= u.few.Load() {
+		select {
+		case u.fewer <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// mark is called before an iteration sends its frames.
+func (u *unsent) mark(frames int) { u.few.Store(int64(frames / 8)) }
+
+func (u *unsent) wait(most time.Duration) {
+	if most <= 0 || u.n.Load() <= u.few.Load() {
+		return
+	}
+	t := time.NewTimer(most) // clients that do not read must not stop the loop
+	defer t.Stop()
+	for u.n.Load() > u.few.Load() {
+		select {
+		case <-u.fewer:
+		case <-t.C:
+			return
+		}
+	}
+}
 
 func (s *sendQueue) signal() {
 	select {
@@ -55,7 +121,7 @@ func (s *sendQueue) signal() {
 
 // put queues a frame; false when max frames are already waiting. A closed
 // queue discards it (presence can send while the loop drops the connection).
-func (s *sendQueue) put(msg []byte, max int) bool {
+func (s *sendQueue) put(msg message, max int) bool {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -66,6 +132,7 @@ func (s *sendQueue) put(msg []byte, max int) bool {
 		return false
 	}
 	s.q = append(s.q, msg)
+	s.unsent.add(1)
 	s.mu.Unlock()
 	s.signal()
 	return true
@@ -80,7 +147,7 @@ func (s *sendQueue) close() {
 
 // take waits for frames and returns all that are queued; ok is false once
 // the queue is closed and empty.
-func (s *sendQueue) take() (msgs [][]byte, ok bool) {
+func (s *sendQueue) take() (msgs []message, ok bool) {
 	for {
 		s.mu.Lock()
 		msgs, s.q = s.q, nil
@@ -160,7 +227,10 @@ func (e *Engine) accept(ws *websocket.Conn) {
 	}
 	_ = ws.SetReadDeadline(time.Time{})
 	c := &conn{id: e.connSeq.Add(1), user: l.user, coll: l.coll, login: l, ws: ws,
-		send: newSendQueue(), subs: map[string]*connSub{}}
+		send: newSendQueue(&e.unsent), subs: map[string]*connSub{}}
+	if e.writer != nil && e.opts.QueueCalls > 0 {
+		c.slots = make(chan struct{}, e.opts.QueueCalls)
+	}
 	hello := `{"t":"hello","user":` + jq(c.user) + `,"build":` + jq(e.opts.Build) + `,"max":` + strconv.Itoa(maxMessage) + `}`
 	if err := ws.WriteMessage(websocket.TextMessage, []byte(hello)); err != nil {
 		ws.Close()
@@ -249,7 +319,8 @@ func (e *Engine) readAll(c *conn) {
 		case "call":
 			// Inline, not in a goroutine: calls from one connection run in the
 			// order they were sent (as Meteor does), at the cost of not reading
-			// that connection's next message until the method returns.
+			// that connection's next message until the method returns, or with
+			// Options.QueueCalls until few enough of them are waiting.
 			e.call(c, m.ID, m.M, m.Args)
 		case "pjoin": // inline as well: a pset after it finds the join
 			e.presence.join(c, m.ID, m.P, m.Args, m.State)
@@ -266,26 +337,46 @@ func (e *Engine) readAll(c *conn) {
 // write sends queued frames until the loop closes the queue. If it ends
 // earlier, closing the socket ends the reader, and that the connection.
 func (e *Engine) write(c *conn) {
-	e.guard("a connection's writer", c.writeAll)
+	ok := e.guard("a connection's writer", c.writeAll)
 	c.closeNow()
+	if !ok && c.send != nil {
+		e.guard("the end of a connection's writer", c.discard)
+	}
 }
 
-func (c *conn) writeAll() {
-	failed := false
+// discard empties the queue until the loop drops the connection.
+func (c *conn) discard() {
 	for {
 		msgs, ok := c.send.take()
 		if !ok {
+			return
+		}
+		c.send.unsent.add(-len(msgs))
+	}
+}
+
+func (c *conn) writeAll() {
+	for open := true; ; {
+		msgs, ok := c.send.take()
+		if !ok {
+			return
+		}
+		open = c.writeSome(msgs, open)
+	}
+}
+
+// writeSome sends messages, or discards them once the socket is closed.
+func (c *conn) writeSome(msgs []message, open bool) bool {
+	defer c.send.unsent.add(-len(msgs))
+	for _, msg := range msgs {
+		if !open {
 			break
 		}
-		for _, msg := range msgs {
-			if failed {
-				break // keep draining until the loop drops the connection
-			}
-			_ = c.ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if err := c.ws.WriteMessage(websocket.TextMessage, msg); err != nil {
-				c.ws.Close()
-				failed = true
-			}
+		_ = c.ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		if err := msg.write(c.ws); err != nil {
+			c.ws.Close()
+			open = false
 		}
 	}
+	return open
 }

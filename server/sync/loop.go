@@ -2,7 +2,8 @@ package sync
 
 import (
 	"bytes"
-	"database/sql"
+	"cmp"
+	"database/sql/driver"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -14,7 +15,7 @@ type entry struct {
 	seq      uint64
 	tbl, id  string
 	old, new row
-	raw      []byte // new, unparsed (method markers)
+	raw      string // new, unparsed (method markers)
 }
 
 // sub is a shared server-side subscription: one per canonical query tree.
@@ -120,6 +121,7 @@ func (e *Engine) loop() {
 			if wait := e.opts.LoopDelay - time.Since(last); wait > 0 {
 				time.Sleep(wait)
 			}
+			e.unsent.wait(e.opts.SendWait)
 		case <-tick:
 		case <-sweep.C:
 			e.sweep = true
@@ -144,11 +146,11 @@ func (e *Engine) iterate() error {
 		return err
 	}
 	defer tx.Rollback()
-	sn := &snap{tx}
+	sn := e.snap(tx)
 
 	// The first read fixes the snapshot: log entries and every later read agree.
 	from := e.pos.Load()
-	entries, err := readEntries(tx, from)
+	entries, err := readEntries(sn, from)
 	if err != nil {
 		return err
 	}
@@ -202,13 +204,9 @@ func (e *Engine) iterate() error {
 	var changed map[lookupKey]lookupVal // looked-up values the batch changes; nil in most batches
 	for _, en := range entries {
 		if en.tbl == "_call" {
-			var m struct {
-				Conn   uint64          `json:"conn"`
-				Result json.RawMessage `json:"result"`
-			}
-			if json.Unmarshal(en.raw, &m) == nil {
-				if c := e.conns[m.Conn]; c != nil {
-					frameOf(c).acks = append(frameOf(c).acks, ackResult(en.id, m.Result))
+			if conn, result, ok := parseMarker(en.raw); ok {
+				if c := e.conns[conn]; c != nil {
+					frameOf(c).acks = append(frameOf(c).acks, ackResult(en.id, result))
 				}
 			}
 			continue
@@ -376,17 +374,18 @@ func (e *Engine) iterate() error {
 	}
 
 	// 5. One frame per connection.
+	e.unsent.mark(len(out))
 	for c, f := range out {
 		if c.closed {
 			continue
 		}
 		for _, m := range f.raw {
-			e.sendTo(c, m)
+			e.sendTo(c, message{m})
 		}
 		if len(f.subs) > 0 || len(f.acks) > 0 {
 			msg := f.encode(pos)
 			ph.frames++
-			ph.bytes += len(msg)
+			ph.bytes += msg.len()
 			e.sendTo(c, msg)
 		}
 	}
@@ -400,6 +399,9 @@ func (e *Engine) iterate() error {
 		st.Iterations++
 		st.LoopTime += time.Since(start)
 	}
+	if len(entries) > 0 {
+		e.checkpoints.signal()
+	}
 	e.stats.Store(st)
 	if now.Sub(e.lastPrune) > e.opts.PruneEvery {
 		e.lastPrune = now
@@ -408,32 +410,20 @@ func (e *Engine) iterate() error {
 	return nil
 }
 
-func readEntries(tx *sql.Tx, from uint64) ([]*entry, error) {
-	rows, err := tx.Query("SELECT seq, tbl, rid, old, new FROM _changes WHERE seq > ? ORDER BY seq", from)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []*entry
-	for rows.Next() {
-		en := &entry{}
-		var old, nw []byte
-		if err := rows.Scan(&en.seq, &en.tbl, &en.id, &old, &nw); err != nil {
-			return nil, err
-		}
-		if en.tbl == "_call" {
-			en.raw = nw
-		} else {
-			if en.old, err = parseRow(old); err != nil {
-				return nil, err
-			}
-			if en.new, err = parseRow(nw); err != nil {
-				return nil, err
-			}
-		}
+func readEntries(sn *snap, from uint64) (out []*entry, err error) {
+	err = sn.query("SELECT seq, tbl, rid, old, new FROM _changes WHERE seq > ? ORDER BY seq", []any{int64(from)}, func(v []driver.Value) (err error) {
+		en := &entry{seq: uint64(integer(v[0])), tbl: text(v[1]), id: text(v[2])}
 		out = append(out, en)
-	}
-	return out, rows.Err()
+		if en.tbl == "_call" {
+			en.raw = text(v[4])
+			return nil
+		}
+		if en.old, err = parseRow(text(v[3])); err == nil {
+			en.new, err = parseRow(text(v[4]))
+		}
+		return err
+	})
+	return out, err
 }
 
 // subscribe resolves a query for a connection and attaches it to the shared
@@ -570,7 +560,7 @@ func (e *Engine) dropConn(c *conn) {
 }
 
 // sendTo queues a message; a connection whose queue is full cannot keep up and is closed.
-func (e *Engine) sendTo(c *conn, msg []byte) {
+func (e *Engine) sendTo(c *conn, msg message) {
 	if !c.send.put(msg, e.opts.Queue) {
 		e.dropSlow(c)
 	}
@@ -602,29 +592,72 @@ func (e *Engine) prune(pos uint64) {
 
 // frame collects what one connection receives from one iteration.
 type frame struct {
-	subs [][]byte
+	subs []item
 	acks [][]byte
 	raw  [][]byte // standalone messages (protocol errors)
 }
 
-func (f *frame) encode(seq uint64) []byte {
-	var b bytes.Buffer
-	b.WriteString(`{"t":"sync","seq":`)
-	b.WriteString(strconv.FormatUint(seq, 10))
-	b.WriteString(`,"subs":[`)
-	b.Write(bytes.Join(f.subs, []byte{','}))
-	b.WriteString(`],"acks":[`)
-	b.Write(bytes.Join(f.acks, []byte{','}))
-	b.WriteString(`]}`)
-	return b.Bytes()
+// item is one subscription's part of a frame. The changes are the encoded form
+// that all connections of the shared subscription use: never written to.
+type item struct {
+	head []byte // all of it, or what comes before ch
+	ch   []byte
 }
 
-func subChanges(id string, ch []byte) []byte {
-	return []byte(`{"id":` + jq(id) + `,"ch":` + string(ch) + `}`)
+// largeChanges is the size from which a frame refers to an item's changes
+// instead of copying them, so that many users who open one large list at the same
+// moment need the memory for it once. (The WebSocket library passes on
+// a piece of more than 32 KB without copying it.)
+const largeChanges = 64 << 10
+
+func (f *frame) encode(seq uint64) message {
+	n := 64
+	for _, it := range f.subs {
+		n += len(it.head) + 2
+		if len(it.ch) < largeChanges {
+			n += len(it.ch)
+		}
+	}
+	for _, a := range f.acks {
+		n += len(a) + 1
+	}
+	var m message
+	b := make([]byte, 0, n)
+	b = append(b, `{"t":"sync","seq":`...)
+	b = strconv.AppendUint(b, seq, 10)
+	b = append(b, `,"subs":[`...)
+	for i, it := range f.subs {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = append(b, it.head...)
+		if it.ch == nil {
+			continue
+		}
+		if len(it.ch) < largeChanges {
+			b = append(b, it.ch...)
+		} else {
+			m = append(m, b, it.ch)
+			b = b[len(b):]
+		}
+		b = append(b, '}')
+	}
+	b = append(b, `],"acks":[`...)
+	for i, a := range f.acks {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = append(b, a...)
+	}
+	return append(m, append(b, `]}`...))
 }
 
-func subReset(id string, shape, ch []byte) []byte {
-	return []byte(`{"id":` + jq(id) + `,"reset":true,"shape":` + string(shape) + `,"ch":` + string(ch) + `}`)
+func subChanges(id string, ch []byte) item {
+	return item{[]byte(`{"id":` + jq(id) + `,"ch":`), ch}
+}
+
+func subReset(id string, shape, ch []byte) item {
+	return item{[]byte(`{"id":` + jq(id) + `,"reset":true,"shape":` + string(shape) + `,"ch":`), ch}
 }
 
 func errorJSON(code, msg string) string {
@@ -632,15 +665,12 @@ func errorJSON(code, msg string) string {
 	return string(b)
 }
 
-func subError(id, code, msg string) []byte {
-	return []byte(`{"id":` + jq(id) + `,"error":` + errorJSON(code, msg) + `}`)
+func subError(id, code, msg string) item {
+	return item{head: []byte(`{"id":` + jq(id) + `,"error":` + errorJSON(code, msg) + `}`)}
 }
 
-func ackResult(id string, result json.RawMessage) []byte {
-	if len(result) == 0 {
-		result = json.RawMessage("null")
-	}
-	return []byte(`{"id":` + jq(id) + `,"result":` + string(result) + `}`)
+func ackResult(id, result string) []byte {
+	return []byte(`{"id":` + jq(id) + `,"result":` + cmp.Or(result, "null") + `}`)
 }
 
 func ackError(id, code, msg string) []byte {

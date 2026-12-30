@@ -5,12 +5,10 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"log"
 	"net/http"
 	_ "net/http/pprof" // registers /debug/pprof on http.DefaultServeMux
 	"runtime"
-	"strings"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -24,33 +22,13 @@ type dbFlags struct {
 	sync       string // PRAGMA synchronous; "" = PocketBase's default (NORMAL)
 	mmap       int64  // PRAGMA mmap_size; 0 = default
 	checkpoint int    // PRAGMA wal_autocheckpoint; 0 = default (1000 pages)
+	stmts      int    // C driver: prepared statements kept per connection; 0 = none
 }
 
-// connect is PocketBase's DBConnect: its default connection unless a --db-*
-// flag is set, else the same pragmas with the overrides. (It runs at
-// bootstrap, after the flags are parsed.)
-func (f *dbFlags) connect(dbPath string) (*dbx.DB, error) {
-	if nativeConnect != nil {
-		return nativeConnect(dbPath)
-	}
-	if f.sync == "" && f.mmap == 0 && f.checkpoint == 0 {
-		return core.DefaultDBConnect(dbPath)
-	}
-	sync := "NORMAL"
-	if f.sync != "" {
-		sync = strings.ToUpper(f.sync)
-	}
-	// PocketBase v0.40's DefaultDBConnect pragmas, with synchronous replaced.
-	pragmas := "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=journal_size_limit(200000000)" +
-		"&_pragma=synchronous(" + sync + ")&_pragma=foreign_keys(ON)&_pragma=temp_store(MEMORY)&_pragma=cache_size(-32000)"
-	if f.mmap > 0 {
-		pragmas += fmt.Sprintf("&_pragma=mmap_size(%d)", f.mmap)
-	}
-	if f.checkpoint > 0 {
-		pragmas += fmt.Sprintf("&_pragma=wal_autocheckpoint(%d)", f.checkpoint)
-	}
-	return dbx.Open("sqlite", dbPath+pragmas+"&_defensive=1")
-}
+const defaultStmts = 100
+
+// connect is PocketBase's DBConnect.
+func (f *dbFlags) connect(dbPath string) (*dbx.DB, error) { return connectFlags(dbPath, f) }
 
 // rawSend switches messages.send to sendRaw (--raw-send).
 var rawSend bool

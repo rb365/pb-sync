@@ -29,6 +29,14 @@ func ensureSchema(app core.App) error {
 		return c
 	}
 	if find("workspaces") == nil {
+		// PocketBase notes the address and browser of every login, to send a mail
+		// when it is a new one. That is a write per login, and it waits for the
+		// writer: during a slow method nobody could log in. Only done for a new
+		// database, so that the setting can be turned on again in the dashboard.
+		users.AuthAlert.Enabled = false
+		if err := app.Save(users); err != nil {
+			return fmt.Errorf("users: %w", err)
+		}
 		c := core.NewBaseCollection("workspaces")
 		c.Fields.Add(&core.TextField{Name: "name"})
 		if err := app.Save(c); err != nil {

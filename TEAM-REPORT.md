@@ -8,7 +8,8 @@ Updated on 27 December 2026 with the build fixes (section 5.10), a check of the 
 that followed (section 5.12) and their cost in speed (section 5.13). Updated on
 29 December with the typed API, the generated TypeScript types and the React hooks
 (section 5.14), and with a second implementation of the server in TypeScript for Bun
-(section 5.15). The benchmark sections otherwise describe the code as it was on
+(section 5.15). Updated on 30 December with a thinner write path for the Go server
+(section 5.16). The benchmark sections otherwise describe the code as it was on
 1 December.
 
 ## 1. Summary
@@ -26,7 +27,7 @@ machine:
 | Does it work? | Yes. Every test run delivered every change to the right clients and no others. |
 | Delivery latency (median) | 1.4 ms with 10,000 connected users; 2.4 ms when 100 clients share one large subscription. |
 | Does latency depend on user count? | No, once the routing index was added. |
-| Write throughput | About 1,000 writes/s at first; about 2,800 writes/s after three changes (group commit, prepared statements, C SQLite driver). |
+| Write throughput | About 1,000 writes/s at first; about 2,800 writes/s after three changes (group commit, prepared statements, C SQLite driver); about 9,600 with the thinner write path of 30 December and every option on (section 5.16). |
 | Memory | About 516 MB with 10,000 clients connected (roughly 50 KB each). |
 | Against PocketBase realtime | 5 to 11 times lower latency, 10 to 20 times higher write throughput in our test app. |
 | Against Meteor (flat publications) | 3 to 4 times lower latency, 5 to 10 times higher throughput, a fifth of the memory or less. |
@@ -916,6 +917,133 @@ sending 13–14.
    speed. It is PocketBase's features and Go's use of several cores against one language
    end to end and a thinner stack.
 
+### 5.16 A thinner write path for the Go server (30 December)
+
+Section 5.15 found the Bun server 2 to 3 times faster at writes and put most of that down
+to a thinner layer around SQLite. This section asks how close the Go server gets while
+staying on PocketBase. Short answer: with every option on and group commit it is level
+with Bun on bursts in separate workspaces; without group commit, in one shared workspace
+and in memory per connection Bun is still ahead.
+
+**What changed** (flags and their defaults are in `server/README.md`)
+
+| Change | Flag | Default |
+|---|---|---|
+| The C driver keeps prepared statements, PocketBase's own included | `--db-stmts 100` | on |
+| The engine's own statements go straight to the SQLite driver and stay prepared | `--direct` | on |
+| A savepoint per call in a group-commit batch: a failed call takes back only its own writes | with `--group-commit` | on (`--no-savepoints` turns it off) |
+| A thin record API for hot methods: `Get`, `First`, `All`, `Insert`, `Update`, `Delete` on the method's context | used by the demo with `--thin` | off |
+| Checkpoints of SQLite's log on their own connection, off the writer | `--checkpoint-thread` | off |
+| Frames share one copy of a large list instead of three copies per connection | none | always |
+| The loop waits until most of the last frames are sent | `--send-wait D` | off |
+| A login no longer writes (PocketBase's login alert is off for the demo's users in new databases) | none | new databases |
+
+Two things found on the way: the `--db-*` flags had never taken effect, because PocketBase
+opens the database before the flags are parsed (fixed), and `--queue-calls` (several
+waiting calls per connection) gave no measurable gain.
+
+**The savepoint removes the "may run twice" rule in normal operation.** Before, one
+failing call rolled back its whole batch and every call in it ran again alone. Now the
+failed call is rolled back to its savepoint and the rest commit. A method runs a second
+time only if the transaction itself breaks. PocketBase attaches after-commit hooks to the
+transaction and not to a savepoint (backlog item 6), so the engine takes the failed call's
+hooks out of PocketBase's list. That list is not exported: the engine reaches it with
+`reflect` and `unsafe`, checks at start that it has the expected shape, and falls back to
+the old behaviour if it does not. This has to be looked at again with every PocketBase
+upgrade.
+
+**The thin record API is where most of the gain is, and it is not a replacement for
+`app.Save`.** It checks each value by the collection's field settings (type, required,
+limits, pattern, allowed values, existing relations), fills in ids and autodate fields,
+and the change log's triggers see its writes. It runs no PocketBase hooks and no custom
+validators, so nothing that relies on them runs, PocketBase's own realtime API included.
+It refuses what it cannot do properly: file, password, email, URL, editor and hidden
+fields, inserts into auth collections, and deletes that would cascade. It is for hot
+methods; `c.App` and the thin API can be used in one method.
+
+**Steps added up** (burst of 20,000 writes by 32 writers, 500 users each in their own
+workspace, C driver, medians of 3 rounds, writes/s)
+
+| | No group commit | Group commit 32 |
+|---|---|---|
+| Before (commit `8675266`) | 1,326 | 2,692 |
+| New defaults: statement cache and direct statements | 1,952 | 3,620 |
+| + thin record API | 3,202 | 5,949 |
+| + checkpoint thread (and, under group commit, `--queue-calls 16`) | 3,916 | 7,912 |
+| + `--loop-delay 1ms` | 6,588 | 7,714 |
+| Bun with its checkpoint thread | 6,996 | 8,573 |
+
+`--loop-delay` buys throughput without group commit by making fewer, fuller frames, and
+costs a millisecond on every delivery (p50 1.74 ms against 0.67 ms). It stays off.
+
+**Against Bun** (medians of 3 rounds; "every option" is direct statements, thin API and
+checkpoint thread, and `--queue-calls 16` in the group-commit rows)
+
+| | Go before | Go, every option | Bun | Bun + checkpoint thread |
+|---|---|---|---|---|
+| Burst, no group commit, writes/s | 1,199 | 3,238 | 3,688 | 5,593 |
+| Burst, group commit 32, writes/s | 2,883 | 9,579 | 6,727 | 9,581 |
+| Server CPU per write, group commit, µs | 534 | 174 | 142 | 131 |
+| One shared workspace, 500 clients, burst, writes/s | 489 | 674 | 1,408 | 1,574 |
+| 800 writes/s, group commit: delivery p50 / p95, ms | 1.17 / 6.59 | 0.64 / 0.93 | 0.57 / 3.87 | 0.56 / 0.83 |
+| 10,000 connections: delivery p50, ms | 1.41 | 0.84 | 0.73 | 0.75 |
+| 10,000 connections: memory idle, MB | 536 | 564 | 243 | 250 |
+
+- **Shared workspace:** Bun stays about twice as fast. Per frame both cost 7 to 8 µs, but
+  Bun's single thread puts more writes into each frame.
+- **Memory per connection** is not a write-path matter: goroutine stacks and buffers.
+- **The matrix was measured on the build of midday,** before frames shared large lists and
+  before `--send-wait`. The re-run below used the final build.
+
+**Re-run by the reviewer** (final build, same machine, later the same day; 2 rounds for the
+bursts in separate workspaces, 1 for the rest)
+
+| | Go before | Go, new defaults | Go, every option | Bun | Bun + checkpoint thread |
+|---|---|---|---|---|---|
+| Burst, no group commit, writes/s | 1,518 | 2,037 | 4,236 | 5,204 | 7,076 |
+| Burst, group commit 32, writes/s | 3,355 | 4,862 | 9,992 | 7,174 | 9,335 |
+| One shared workspace, burst, writes/s | 640 | | 896 | 1,697 | |
+| 10,000 connections: p50 ms; idle MB | | | 0.68; 519 | 0.60; 244 | |
+
+Everything ran faster than in the morning, the ratios held: about 3 times the writes with
+every option, level with Bun and its checkpoint thread under group commit, behind it
+without.
+
+**On a small machine** (1 CPU, 512 MB; the cases come from the stall test, `pbsyncbench
+real`, described in `bench/README.md`)
+
+| | Before | After | Re-run: before | Re-run: after |
+|---|---|---|---|---|
+| 50 users open one list of 20,000 rows (3.4 MB): peak memory, MB | 462 | 104 | 471 | 103 |
+| Same: times the server was killed for lack of memory | 1 in 9 events | 0 | 0 in 3 events | 0 |
+| Same: longest delay of another user's write, ms | 399 | 61 | 268 | 68 |
+| A login during a method that takes 1 s, ms | 1,009 | 22 | 1,011 | 33 |
+
+Author's figures: medians of 9 events in 3 runs. Re-run: 3 events in 1 run.
+
+**Checks**
+
+- **Tests:** the Go suite passes on the C driver with default flags (direct statements
+  on), with group commit, with every option on, and on the old statement path with group
+  commit; on the pure-Go driver with default flags and with every option on. The race
+  detector passes on the write-path tests. The 43 client protocol tests pass with default
+  flags and with every option on.
+- **Deliberate breaks:** 16 by the author and 5 by the reviewer, each caught by a test.
+- **Review:** two problems found and fixed. The hooks of a call that had failed were
+  dropped when a later call broke the transaction. And `--direct` could fall back to the
+  old path without a word, so the default path was not what the tests ran; the server now
+  checks at start and says so, and the tests run with direct statements on.
+- **No run** had a missing or misdirected delivery.
+
+**Not decided.** The author recommends turning on `--group-commit 32`,
+`--checkpoint-thread` and `--send-wait 4ms` by default. They are still off: with the
+checkpoint thread SQLite's log can grow to about 70 MB, and group commit by default
+deserves a longer run first. Open items are in `BACKLOG.md` item 16.
+
+Scripts and data: `bench/thin_run_matrix.sh`, `results-thin/` (`python3
+results-thin/table.py final`, `steps`, `pacing`, `review`; the small-machine runs are in
+`small/` and `review-small/` and print with `python3 results-real/table.py e1 <folder>`).
+
 ## 6. Conclusions
 
 1. **The design works and is fast.** Server-defined queries, incremental maintenance and
@@ -936,9 +1064,11 @@ sending 13–14.
 7. **Memory per connection halved** with three small changes, to about 50 KB.
 8. **The design is not tied to Go or PocketBase.** A second server in TypeScript on Bun
    passed the same client tests and was 2 to 3 times faster at writes (section 5.15).
-   Most of that comes from a thinner layer around SQLite, which is headroom for the Go
-   server as well. Whether to move is a question of PocketBase's features and Go's use of
-   several cores against one language end to end, not of speed. No decision taken.
+   Most of that comes from a thinner layer around SQLite. The Go server got the same
+   treatment on 30 December (section 5.16) and is now level with Bun on bursts under group
+   commit, and still behind it without group commit, in one shared workspace and in memory
+   per connection. Whether to move is a question of PocketBase's features and Go's use of
+   several cores against one language end to end. No decision taken.
 
 ### Recommended configuration
 
@@ -947,8 +1077,11 @@ machine: about 2,800 writes/s, 1.0 ms median delivery at 800 writes/s.
 
 ### Rule this imposes on application code
 
-Methods must be short transactions with no side effects outside the transaction. Group
-commit may run a method twice, and a slow method holds the single writer for everyone.
+Methods must be short transactions with no side effects outside the transaction. A slow
+method holds the single writer for everyone. Since 30 December a failed call in a
+group-commit batch is rolled back to its own savepoint, so a method runs a second time
+only when the transaction itself breaks (section 5.16); the rule stays, because that can
+still happen.
 
 ## 7. Limits, caveats and what is missing
 
@@ -974,8 +1107,8 @@ commit may run a method twice, and a slow method holds the single writer for eve
 - Sign-up and profile changes have no built-in method, and the REST API they used to go
   through is closed.
 - Presence has tests but no benchmark, and one lock covers all rooms.
-- Group commit, prepared statements and the C driver are built and tested but not yet the
-  defaults.
+- Prepared statements are the default since 30 December. Group commit, the checkpoint
+  thread and the C driver are built and tested but not yet the defaults.
 - Single node. No failover.
 
 ### What PocketBase already gives us
@@ -1028,6 +1161,7 @@ Not planned: scaling across several servers, and a package ecosystem of our own.
 | `results-typed/` | Before and after the typed API (29 December) |
 | `server-bun/` | The server in TypeScript for Bun: engine, demo app, tests, its own README |
 | `bench/bun_run_matrix.sh`, `results-bun/` | Go against Bun (29 December); `results-bun/table.py` prints the tables |
+| `bench/thin_run_matrix.sh`, `results-thin/` | The Go server's thinner write path against the server before it and Bun (30 December); `results-thin/table.py` prints the tables |
 | `RESULTS.md` | Shorter results summary |
 | `BACKLOG.md` | Ideas deferred for later review, and suspected bugs found in the port branches |
 

@@ -33,7 +33,7 @@ func testConn(t *testing.T) (*Engine, *conn, *websocket.Conn) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { client.Close() })
-	return e, &conn{id: 1, user: "u", login: &login{}, ws: <-got, send: newSendQueue(), subs: map[string]*connSub{}}, client
+	return e, &conn{id: 1, user: "u", login: &login{}, ws: <-got, send: newSendQueue(&e.unsent), subs: map[string]*connSub{}}, client
 }
 
 func expectClosed(t *testing.T, ws *websocket.Conn) {
@@ -96,7 +96,7 @@ func TestPresenceFlushPanic(t *testing.T) {
 		}
 	}
 	p.mu.Lock() // would block forever if the panic had left it locked
-	b.c = &conn{user: "ub", send: newSendQueue()}
+	b.c = &conn{user: "ub", send: newSendQueue(&unsent{fewer: make(chan struct{}, 1)})}
 	p.touch(a)
 	p.mu.Unlock()
 	client.SetReadDeadline(time.Now().Add(5 * time.Second))

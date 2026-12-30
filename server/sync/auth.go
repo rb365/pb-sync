@@ -110,7 +110,7 @@ func (e *Engine) expel(c *conn, msg string) {
 		return
 	}
 	c.expelled.Store(true)
-	e.sendTo(c, protoErr("auth", msg))
+	e.sendTo(c, message{protoErr("auth", msg)})
 	e.dropConn(c) // the writer sends what is queued, then closes the socket
 }
 

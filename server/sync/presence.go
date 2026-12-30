@@ -114,7 +114,7 @@ func (p *presence) run(m *member) (a admission, again bool, err error) {
 		return a, false, err
 	}
 	defer tx.Rollback()
-	ctx := &QueryCtx{User: m.c.user, sn: &snap{tx}, e: p.e}
+	ctx := &QueryCtx{User: m.c.user, sn: p.e.snap(tx), e: p.e}
 	r, err := p.fns[m.name].run(ctx, m.args)
 	if err != nil {
 		return a, false, err
@@ -500,7 +500,7 @@ func (m *member) encode(b *bytes.Buffer) {
 
 // send queues a frame. Closing a connection that cannot keep up is the loop's job.
 func (p *presence) send(c *conn, msg []byte) {
-	if !c.send.put(msg, p.e.opts.Queue) {
+	if !c.send.put(message{msg}, p.e.opts.Queue) {
 		p.e.push(request{kind: reqSlow, c: c})
 	}
 }

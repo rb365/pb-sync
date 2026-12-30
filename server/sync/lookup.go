@@ -2,9 +2,8 @@ package sync
 
 import (
 	"bytes"
-	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 )
@@ -75,16 +74,13 @@ func (c *QueryCtx) FieldStr(table, id, field string) (value string, found bool) 
 }
 
 // field reads one field of a row, rendered as in the log; nil: no such row.
-func (s *snap) field(t *tableInfo, id, field string) (row, error) {
-	var obj []byte
-	err := s.tx.QueryRow("SELECT "+t.jsonExpr("t", []string{field})+" FROM "+quoteIdent(t.name)+" t WHERE t.id = ?", id).Scan(&obj)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return parseRow(obj)
+func (s *snap) field(t *tableInfo, id, field string) (r row, err error) {
+	q := "SELECT " + t.jsonExpr("t", []string{field}) + " FROM " + quoteIdent(t.name) + " t WHERE t.id = ?"
+	err = s.query(q, []any{id}, func(v []driver.Value) (err error) {
+		r, err = parseRow(text(v[0]))
+		return err
+	})
+	return r, err
 }
 
 // trackField adds a field to those the loop watches; true if it is new. The

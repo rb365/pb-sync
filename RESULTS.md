@@ -124,7 +124,8 @@ locks and goroutine hand-offs. Statements are parsed on every call.
 
 Group commit runs every waiting call in one transaction and commits once; it never waits
 for a batch to fill, and latency at 800 writes/s is unchanged. If a call in a batch fails,
-the batch is rolled back and each call runs alone, so a method can run twice and must not
+the batch is rolled back and each call runs alone (until 30 December; see the section on
+the thinner write path), so a method can run twice and must not
 have effects outside its transaction. With 5% or 20% of calls failing it still gave
 2,000–2,350 writes/s against 1,150–1,400 without it (no subscribers).
 
@@ -296,6 +297,35 @@ cd server-bun && bun install && ./build.sh ../bench/bin/pbsync-server-bun && bun
 
 ```bash
 cd bench && WORK=/tmp/bun-work SYSTEMS="c bun bun-cp" ./bun_run_matrix.sh && python3 ../results-bun/table.py threads
+```
+
+## A thinner write path for the Go server (30 December)
+
+Details and what is not decided: `TEAM-REPORT.md` section 5.16. Burst of 20,000 writes,
+500 users each in their own workspace, C driver, medians of 3 rounds, writes/s:
+
+| | No group commit | Group commit 32 |
+|---|---|---|
+| Before (commit `8675266`) | 1,326 | 2,692 |
+| New defaults: statement cache and direct statements | 1,952 | 3,620 |
+| + thin record API (`--thin`) | 3,202 | 5,949 |
+| + `--checkpoint-thread` | 3,916 | 7,912 |
+| Bun with its checkpoint thread | 6,996 | 8,573 |
+
+Against Bun, in a separate matrix (3 rounds): Go with every option 9,579 writes/s under
+group commit against 9,581 for Bun with its checkpoint thread; 3,238 against 5,593
+without group commit; 674 against 1,574 in one shared workspace; 564 against 250 MB with
+10,000 idle connections. A re-run by the reviewer on the final build gave the same ratios
+(9,992 against 9,335; 4,236 against 7,076; 896 against 1,697 for Bun without its
+checkpoint thread).
+
+A failed call in a group-commit batch is now rolled back to its own savepoint, so a method
+runs twice only when the transaction itself breaks. On one CPU with 512 MB, 50 users
+opening one list of 20,000 rows now peak at 104 MB instead of 462 MB, and a login during
+a method of one second takes 22 ms instead of 1,009 ms.
+
+```bash
+cd bench && WORK=/a/scratch/folder OUT=mine REPS="1 2 3" ./thin_run_matrix.sh && python3 ../results-thin/table.py mine
 ```
 
 ## Known limits

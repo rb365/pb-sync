@@ -86,6 +86,10 @@ recovery for user-written queries, the developer API and typed client, and auth 
 
 ### 6. A savepoint per call inside a group-commit batch
 
+**Done on 30 December** (`TEAM-REPORT.md` section 5.16): the engine takes a failed call's
+after-commit hooks out of PocketBase's list itself. What that costs is in item 16. The
+original note:
+
 - **What:** today one failing call rolls back the whole batch and every call in it runs
   again alone. That is why methods may run twice. A savepoint per call would undo only
   the failed one (the Zero port does this per mutation).
@@ -286,7 +290,9 @@ wait before a reconnect starts at 250 ms again only after a connection has laste
   error, because the WebSocket libraries give up the message. Only a client that ignores
   `max` meets this.
 
-**To confirm when the tests are run again** (Go / Bun on one thread):
+**To confirm when the tests are run again** (Go / Bun on one thread). Two of these are
+fixed in the Go server since (item 16): the login that waits for a slow method, and the
+kill when 50 users open one large list.
 
 - **A slow method or a slow query stalls everybody's writes for its full length on both
   servers** (burn 1 s: 1,019 / 1,011 ms). Go keeps plain HTTP (22 / 996 ms) and new
@@ -306,7 +312,40 @@ wait before a reconnect starts at 250 ms again only after a connection has laste
 
 **Lost with the container, to be done again:** the thin write path for the Go server
 (item 14) and the reader and writer threads for the Bun server (item 14, "one thread runs
-everything"). Neither had been pushed.
+everything"). Neither had been pushed. The thin write path was done again and is in
+(item 16).
+
+### 16. Left open by the thinner write path of the Go server (30 December)
+
+`TEAM-REPORT.md` section 5.16 has what was built and measured.
+
+- **Which options become defaults.** The author recommends `--group-commit 32`,
+  `--checkpoint-thread` and `--send-wait 4ms`. All three are off. With the checkpoint
+  thread SQLite's log can grow to about 70 MB. Group commit by default should first run
+  for some hours under a mixed load, with failing calls in it.
+- **The engine reaches into PocketBase.** To drop a failed call's after-commit hooks it
+  edits the unexported `afterFuncs` list of PocketBase's transaction info with `reflect`
+  and `unsafe` (`server/sync/writer.go`, `hookListKnown`). It checks the shape at start
+  and falls back to replaying the batch. Check it at every PocketBase upgrade, or ask
+  upstream for a way to scope after-commit hooks to a savepoint.
+- **`--queue-calls` showed no gain** in any cell. Candidate for removal.
+- **The thin record API is deliberately narrow:** no hooks, no file, password, email, URL,
+  editor or hidden fields, no inserts into auth collections, no cascading deletes, and
+  `Update` checks the given fields only. Decide whether it grows or stays a tool for hot
+  methods.
+- **Login alerts are off** for the demo's users in new databases, so that a login does not
+  need the writer. An existing database keeps its setting, and a login there still waits
+  for a slow method. A framework default needs a decision: PocketBase's alert e-mail on a
+  login from a new place, or logins that never wait.
+- **One shared workspace:** Bun still does about twice the writes (1,408 against 674).
+  Fewer, fuller frames are the way; `--loop-delay 1ms` shows the effect and costs a
+  millisecond on every delivery.
+- **Memory per connection:** 10,000 idle connections cost the Go server 520 to 560 MB
+  and Bun 243 MB. Goroutine stacks and buffers, not the write path.
+- **Of the `--db-*` flags the C driver takes only `--db-stmts`.**
+- **The comparison matrix was measured on the build of midday,** before frames shared
+  large lists and before `--send-wait`. The reviewer's shorter re-run used the final
+  build.
 
 ## Features to build with the client bindings
 

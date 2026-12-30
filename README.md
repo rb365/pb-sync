@@ -35,7 +35,7 @@ One 4-vCPU virtual machine, load generator on the same machine.
 | | |
 |---|---|
 | Delivery latency, 10,000 connected users | 1.4 ms median |
-| Write throughput | about 1,000 writes/s by default; about 2,800 with group commit, prepared statements and the C SQLite driver |
+| Write throughput | about 1,000 writes/s at first; about 2,800 with group commit, prepared statements and the C SQLite driver; about 9,600 with the thinner write path of 30 December and every option on |
 | Memory, 10,000 connected users | about 516 MB |
 
 A second server, written in TypeScript for Bun, is in `server-bun/`. It is an experiment
@@ -69,14 +69,16 @@ Faster configuration, on the C SQLite driver (needs gcc and a static C library, 
 `libc6-dev` provides on Debian and Ubuntu):
 
 ```bash
-cd server && ./build.sh c && ./pbsync-server serve --dir ./pb_data --http 127.0.0.1:8090 --group-commit 32 --prepare
+cd server && ./build.sh c && ./pbsync-server serve --dir ./pb_data --http 127.0.0.1:8090 --group-commit 32
 ```
 
 Both builds produce one statically linked executable. `build.sh` explains what the C
 build sets and why; a plain `go build -tags mattn` is refused on purpose.
 
-With `--group-commit`, a method can run twice, so methods must have no side effects
-outside their transaction.
+With `--group-commit`, a call that fails is rolled back to its own savepoint. A method
+runs a second time only when the whole transaction breaks, so methods must still have no
+side effects outside their transaction. `server/README.md` lists the server's flags and
+describes the thin record API for hot methods.
 
 ## Writing an app
 

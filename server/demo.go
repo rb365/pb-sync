@@ -130,6 +130,11 @@ func registerDemo(eng *pbsync.Engine) {
 
 	conversationPresence(eng)
 
+	if thinMethods {
+		registerThinMethods(eng)
+		return
+	}
+
 	// conversation loads a conversation and reports whether the caller is an agent of its workspace.
 	conversation := func(c *pbsync.MethodCtx, id string) (*core.Record, bool, error) {
 		rec, err := c.App.FindRecordById("conversations", id)
