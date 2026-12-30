@@ -1,0 +1,122 @@
+{
+  "system": "bun-iso-s4-gc",
+  "scenario": "s4",
+  "rep": 3,
+  "started": "2026-12-30T19:49:36.305091129Z",
+  "sizes": {
+    "A": 500,
+    "C": 20,
+    "K": 32,
+    "M": 20,
+    "N": 500,
+    "R": 20,
+    "S1_writers": 4,
+    "T": 30,
+    "W": 100,
+    "X": 20000,
+    "open_conversations_total": 10000,
+    "workspaces": 500,
+    "writers_seeded": 32
+  },
+  "layout": "isolated-w500-c20-m20",
+  "system_actual": "pbsync-incremental",
+  "login_mode": "fast",
+  "source_addrs": 1,
+  "loadgen_peak_rss_bytes": 37023744,
+  "machine": {
+    "cpus": 4,
+    "go": "go1.27.5",
+    "nofile": 20000,
+    "shared_with_loadgen": true
+  },
+  "server_info": {
+    "seed_args": "seed --dev=false --dir=WORK/run-pbsync-incremental-s4-19521/pb_data --agents=500 --conversations=20 --messages=20",
+    "seed_time": "2.751880671s",
+    "serve_args": "serve --dev=false --http=127.0.0.1:18090 --dir=WORK/run-pbsync-incremental-s4-19521/pb_data --sync=on --mode=incremental --rules=join --group-commit 32 --prepare --writer-thread"
+  },
+  "server_pids": {
+    "server": 19537
+  },
+  "login_seconds": 0.247,
+  "idle_wait_pre_s": 1.503,
+  "idle_pre_ok": true,
+  "load": {
+    "name": "load",
+    "seconds": 1.059,
+    "server_cpu_s": {
+      "server": 0.87,
+      "total": 0.87
+    },
+    "loadgen_cpu_s": 0.472,
+    "reader_bytes": 5250833,
+    "bytes_per_client": 10501.666,
+    "errors": 0
+  },
+  "idle_wait_s": 2.004,
+  "idle_ok": true,
+  "rss_idle_bytes": {
+    "server": 143831040,
+    "total": 143831040
+  },
+  "rss_peak_sampled_bytes": {
+    "server": 205688832,
+    "total": 205688832
+  },
+  "rss_hwm_bytes": {
+    "server": 205688832,
+    "total": 205688832
+  },
+  "phases": [
+    {
+      "name": "load",
+      "seconds": 1.059,
+      "server_cpu_s": {
+        "server": 0.87,
+        "total": 0.87
+      },
+      "loadgen_cpu_s": 0.472,
+      "reader_bytes": 5250833,
+      "bytes_per_client": 10501.666,
+      "errors": 0
+    },
+    {
+      "name": "s4-burst",
+      "seconds": 3.16,
+      "server_cpu_s": {
+        "server": 3.71,
+        "total": 3.71
+      },
+      "loadgen_cpu_s": 1.152,
+      "reader_bytes": 6158059,
+      "bytes_per_client": 12316.118,
+      "errors": 0
+    }
+  ],
+  "writes": {
+    "attempted": 20000,
+    "ok": 20000,
+    "failed": 0,
+    "ack_latency_ms": {
+      "count": 20000,
+      "p50": 3.46,
+      "p95": 16.298,
+      "p99": 20.126,
+      "max": 25.692,
+      "mean": 5.036
+    }
+  },
+  "deliveries": {
+    "expected": 10496,
+    "received": 10496,
+    "missing": 0,
+    "clients_incomplete": 0,
+    "total_distinct_seen": 20000,
+    "foreign_received": 0,
+    "foreign_kind": "leak"
+  },
+  "writes_per_second": 6349.894,
+  "delivered_seconds": 3.15,
+  "server_cpu_s": 3.71,
+  "loadgen_cpu_s": 1.152,
+  "loadgen_cpu_total_s": 4.434
+}
