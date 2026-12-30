@@ -22,6 +22,8 @@
 #          restart1000 restart3000 day soak   E4, E5, E6
 # PROFILES memory in MB : CPUs, for example "256:0 256:0,1 512:0"; 0 MB: no limit
 # REPS     rounds; the systems take turns within each
+# SKIP     1: leave out the runs whose results are there already
+# QUICK    1: a shorter look at what happens at the limit (idle, active)
 # LOCK     a file: every run takes this lock, so that others can use the machine in between
 # Needs root (memory cgroups v1, dropping the page cache) and 4 CPUs.
 # (The file name contains "run_matrix.sh" on purpose: other work on this machine waits
@@ -49,7 +51,8 @@ run() { # system rep part profile label-suffix harness-args...
     c-lim) env="GOMEMLIMIT=$((mem * 8 / 10))MiB";;
   esac
   case "$cpus" in 0) load=1-3;; 0,1) load=2,3;; all) load=0-3; cpus="";; *) load=1-3;; esac
-  ${LOCK:+flock "$LOCK"} timeout -k 30 "${LIMIT:-900}" taskset -c "$load" "$BIN/pbsyncbench" real -kind "$kind" -server-bin "$bin" \
+  if [ -n "${SKIP:-}" ] && [ -e "$OUT/$part/$2-$name$suffix-rep$rep.json" ]; then return; fi
+  ${LOCK:+flock "$LOCK"} timeout -k 30 "${LIMIT:-900}" taskset -c "$load" "$BIN/pbsyncbench" real ${QUICK:+-quick} -kind "$kind" -server-bin "$bin" \
     -label "$name$suffix" -rep "$rep" -cpus "$cpus" -mem "$mem" -serve "$flags ${SERVE:-}" -env "$env" -out "$OUT/$part" -work "$WORK" "$@" \
     > "$WORK/$part-$name$suffix-$rep.log" 2>&1
   echo "$(date +%T) $part $name$suffix rep $rep exit=$? | $(grep -E '^[0-9:.]+ deliver|^real:' "$WORK/$part-$name$suffix-$rep.log" | cut -c14-400)"

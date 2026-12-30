@@ -580,11 +580,15 @@ func (r *realRun) logStep(what string, s StepResult) {
 
 // afterLimit: what people see at the limit, and whether halving the users helps.
 func (r *realRun) afterLimit(at int, hold time.Duration) map[string]any {
-	heldBack := r.back(60 * time.Second)
+	patience := time.Minute
+	if r.cfg.quick {
+		patience, hold = 20*time.Second, 5*time.Second
+	}
+	heldBack := r.back(patience)
 	h := r.measure(hold, nil)
 	r.logStep(fmt.Sprintf("at the limit (all back after %.1f s)", heldBack), h)
 	r.removeUsers(at / 2)
-	halfBack := r.back(120 * time.Second)
+	halfBack := r.back(2 * patience)
 	time.Sleep(3 * time.Second)
 	err := r.waitLive(r.users, 10*time.Second)
 	a := r.measure(10*time.Second, nil)

@@ -39,7 +39,7 @@ type realConfig struct {
 	rate                             int
 	subs                             int
 	sparse                           bool
-	keep, noRestart                  bool
+	keep, quick                      bool
 }
 
 type realRun struct {
@@ -312,6 +312,7 @@ func realMain(argv []string) {
 	fs.IntVar(&cfg.rate, "rate", 100, "restart: writes per second on top of the users' own")
 	fs.IntVar(&cfg.subs, "subs", 2, "idle: queries each user has open: 0 (only connected), 1 (the inbox) or 2")
 	fs.BoolVar(&cfg.sparse, "sparse", false, "idle: one user in each workspace, not ten; at most 1,900")
+	fs.BoolVar(&cfg.quick, "quick", false, "idle, capacity: look at what happens at the limit for a shorter time")
 	fs.BoolVar(&cfg.keep, "keep", false, "keep the run's data folder")
 	fs.Parse(argv)
 	cfg.env = strings.Fields(*env)
