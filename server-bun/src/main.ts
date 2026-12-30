@@ -4,6 +4,7 @@ import indexHtml from "../../server/web/index.html" with { type: "text" };
 import appJs from "../../server/web/app.js" with { type: "text" };
 import clientJs from "../../client/pbsync.js" with { type: "text" };
 import { app } from "./demo/app";
+import { benchApp, seedBench } from "./demo/bench";
 import { seed } from "./demo/seed";
 import { startServer } from "./pbsync";
 
@@ -20,10 +21,11 @@ const files = {
 
 const usage = `usage:
   pbsync-server-bun seed  --dir D [--agents 500] [--conversations 200] [--messages 100]
-  pbsync-server-bun serve --dir D [--http 127.0.0.1:8090] [--group-commit N] [--workers N] [--checkpoint-thread] [--origins a,b] [--verify] [--timing]`;
+  pbsync-server-bun serve --dir D [--http 127.0.0.1:8090] [--group-commit N] [--workers N] [--checkpoint-thread] [--origins a,b] [--verify] [--timing]
+  both: [--bench-app], the app of bench/real*.go; seed: [--items 50] [--big-items 20000]`;
 
-const switches = new Set(["dev", "verify", "timing", "prepare", "raw-send", "checkpoint-thread"]); // flags that may stand without a value
-const known = new Set(["dir", "http", "group-commit", "origins", "verify", "timing", "agents", "conversations", "messages", "idle-timeout", "workers", "checkpoint-thread"]);
+const switches = new Set(["dev", "verify", "timing", "prepare", "raw-send", "checkpoint-thread", "bench-app"]); // flags that may stand without a value
+const known = new Set(["dir", "http", "group-commit", "origins", "verify", "timing", "agents", "conversations", "messages", "idle-timeout", "workers", "checkpoint-thread", "bench-app", "items", "big-items"]);
 
 function parseFlags(argv: string[]): Map<string, string> {
   const flags = new Map<string, string>();
@@ -49,6 +51,7 @@ async function main() {
   const dir = str("dir", "pb_data");
   if (command === "seed") {
     seed(dir, num("agents", 500), num("conversations", 200), num("messages", 100));
+    if (on("bench-app")) seedBench(dir, num("items", 50), num("big-items", 20_000));
     return;
   }
   if (command !== "serve") {
@@ -57,7 +60,7 @@ async function main() {
   }
   const [hostname, port] = str("http", "127.0.0.1:8090").split(/:(?=\d+$)/) as [string, string | undefined];
   const origins = str("origins", "*").split(",");
-  const server = await startServer(app, {
+  const server = await startServer(on("bench-app") ? benchApp : app, {
     dir, hostname, port: Number(port ?? 8090), build, files, origins: origins.includes("*") ? [] : origins, idleTimeout: num("idle-timeout", 45), workers: num("workers", 0), checkpointThread: on("checkpoint-thread"),
     engine: {
       groupCommit: num("group-commit", 0), verify: on("verify"), timing: on("timing"),

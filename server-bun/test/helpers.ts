@@ -39,7 +39,7 @@ export interface TestServer extends RunningServer {
 export const WORKERS = Number(process.env.PBSYNC_WORKERS ?? 0);
 
 /** A server in this process with the demo's data, and queries and methods of the test. */
-export async function start(extra: Partial<Pick<AppDef, "queries" | "methods" | "presence">> = {}, opts: Partial<ServerOptions> = {},
+export async function start(extra: Partial<Pick<AppDef, "collections" | "queries" | "methods" | "presence">> = {}, opts: Partial<ServerOptions> = {},
   size: [agents: number, convs: number, msgs: number] = [5, 4, 3]): Promise<TestServer> {
   const dir = opts.dir ?? mkdtempSync(join(process.env.PBSYNC_TMP ?? tmpdir(), "pbsync-bun-"));
   if (!opts.dir) {
@@ -48,6 +48,7 @@ export async function start(extra: Partial<Pick<AppDef, "queries" | "methods" | 
   }
   const testApp: AppDef = {
     ...app,
+    collections: extra.collections ?? app.collections,
     queries: { ...app.queries, ...extra.queries },
     methods: { ...app.methods, "t.noop": method({}, () => {}), ...extra.methods },
     presence: { ...app.presence, ...extra.presence },

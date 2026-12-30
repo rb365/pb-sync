@@ -68,15 +68,24 @@ func main() {
 		if err := e.Next(); err != nil {
 			return err
 		}
-		return ensureSchema(e.App)
+		if err := ensureSchema(e.App); err != nil {
+			return err
+		}
+		return ensureBenchSchema(e.App)
 	})
 
 	var seedA, seedC, seedM int
 	seedCmd := &cobra.Command{
 		Use:   "seed",
 		Short: "Write the deterministic benchmark data set (replaces existing data)",
-		RunE:  func(*cobra.Command, []string) error { return seed(app, seedA, seedC, seedM) },
+		RunE: func(*cobra.Command, []string) error {
+			if err := seed(app, seedA, seedC, seedM); err != nil {
+				return err
+			}
+			return seedBench(app)
+		},
 	}
+	benchFlags(flags, seedCmd) // --bench-app (benchapp.go)
 	seedCmd.Flags().IntVar(&seedA, "agents", 500, "number of agents")
 	seedCmd.Flags().IntVar(&seedC, "conversations", 200, "open conversations (C/4 closed ones are added)")
 	seedCmd.Flags().IntVar(&seedM, "messages", 100, "messages per conversation")
@@ -202,6 +211,7 @@ func setup(app core.App, r *router.Router[*core.RequestEvent], syncFlag string, 
 	}
 	eng := pbsync.New(app, opts)
 	registerDemo(eng)
+	registerBench(eng)
 	if err := eng.Start(); err != nil {
 		return nil, err
 	}
