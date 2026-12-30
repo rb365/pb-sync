@@ -500,7 +500,7 @@ func (m *member) encode(b *bytes.Buffer) {
 
 // send queues a frame. Closing a connection that cannot keep up is the loop's job.
 func (p *presence) send(c *conn, msg []byte) {
-	if !c.send.put(msg, p.e.opts.Queue) {
+	if !c.send.put(message{msg}, p.e.opts.Queue) {
 		p.e.push(request{kind: reqSlow, c: c})
 	}
 }

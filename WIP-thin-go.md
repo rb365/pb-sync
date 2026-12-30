@@ -33,3 +33,10 @@ Notes for whoever continues. Machine of 30 December (4 vCPU Xeon 2.10 GHz); comp
 First run of all steps together (1 run each, same cell): 4,094 writes/s and 8.1 s CPU without group
 commit (`--direct --thin --checkpoint-thread`), 9,033 writes/s and 3.7 s CPU with
 `--group-commit 32 --queue-calls 16` added.
+
+Small machine items (written, not yet measured): frames refer to one copy of a large list's rows
+(`frame.encode`, `message` in `sync/conn.go`); `AuthAlert` off for new databases (`schema.go`), so a
+login writes nothing. Causes: see origin/wip-scenarios:WIP-scenarios.md, 1 and 3.
+
+The benchmark matrix measures the build of commit 05bbabd plus `--direct` on by default.
+Resume it with: `WORK=<scratch> LOCK=<machine.lock> REPS=... CELLS=... SYSTEMS=... bench/thin_run_matrix.sh`.

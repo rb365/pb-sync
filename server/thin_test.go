@@ -611,3 +611,54 @@ func TestCheckpoints(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// A login writes nothing, so it does not wait for a method that keeps the writer busy.
+func TestLoginDuringSlowMethod(t *testing.T) {
+	var release func()
+	ts := newTestServer(t, pbsync.Options{}, 2, 2, 1, func(eng *pbsync.Engine) { release = held(eng) })
+	t.Cleanup(release)
+	c := dial(t, ts, uid(1))
+	c.send(map[string]any{"t": "call", "id": "hold", "m": "test.hold"})
+	time.Sleep(100 * time.Millisecond)
+	done := make(chan int, 1)
+	go func() {
+		code, _ := ts.rest("POST", "/api/collections/users/auth-with-password", "", map[string]any{"identity": "agent0002@bench.test", "password": "benchpass123"})
+		done <- code
+	}()
+	select {
+	case code := <-done:
+		if code != 200 {
+			t.Errorf("login: %d", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the login waits for the method")
+		release()
+		<-done
+	}
+	release()
+	c.waitAck("hold")
+}
+
+// A list too large for the connection's buffer is sent in pieces, and arrives whole.
+func TestLargeList(t *testing.T) {
+	ts, b := newBodies(t, pbsync.Options{})
+	if err := b.run(func(c *pbsync.MethodCtx) error {
+		for i := 0; i < 300; i++ {
+			if _, err := c.Insert("messages", pbsync.Values{"conversation": cid(1), "author": c.User, "text": fmt.Sprint(i, strings.Repeat("ä", 500))}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{"conversation": cid(1)}
+	for i := 0; i < 3; i++ {
+		c := dial(t, ts, uid(2))
+		c.subWait("small", "inbox", map[string]any{"workspace": workspaceID})
+		c.subWait("large", "conversation", args)
+		checkSub(t, ts, c, "large", "conversation", args)
+		c.call("messages.send", map[string]any{"conversation": cid(1), "text": "one more"})
+		checkSub(t, ts, c, "large", "conversation", args)
+	}
+}

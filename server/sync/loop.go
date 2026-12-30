@@ -378,12 +378,12 @@ func (e *Engine) iterate() error {
 			continue
 		}
 		for _, m := range f.raw {
-			e.sendTo(c, m)
+			e.sendTo(c, message{m})
 		}
 		if len(f.subs) > 0 || len(f.acks) > 0 {
 			msg := f.encode(pos)
 			ph.frames++
-			ph.bytes += len(msg)
+			ph.bytes += msg.len()
 			e.sendTo(c, msg)
 		}
 	}
@@ -558,7 +558,7 @@ func (e *Engine) dropConn(c *conn) {
 }
 
 // sendTo queues a message; a connection whose queue is full cannot keep up and is closed.
-func (e *Engine) sendTo(c *conn, msg []byte) {
+func (e *Engine) sendTo(c *conn, msg message) {
 	if !c.send.put(msg, e.opts.Queue) {
 		e.dropSlow(c)
 	}
@@ -590,29 +590,72 @@ func (e *Engine) prune(pos uint64) {
 
 // frame collects what one connection receives from one iteration.
 type frame struct {
-	subs [][]byte
+	subs []item
 	acks [][]byte
 	raw  [][]byte // standalone messages (protocol errors)
 }
 
-func (f *frame) encode(seq uint64) []byte {
-	var b bytes.Buffer
-	b.WriteString(`{"t":"sync","seq":`)
-	b.WriteString(strconv.FormatUint(seq, 10))
-	b.WriteString(`,"subs":[`)
-	b.Write(bytes.Join(f.subs, []byte{','}))
-	b.WriteString(`],"acks":[`)
-	b.Write(bytes.Join(f.acks, []byte{','}))
-	b.WriteString(`]}`)
-	return b.Bytes()
+// item is one subscription's part of a frame. The changes are the encoded form
+// that all connections of the shared subscription use: never written to.
+type item struct {
+	head []byte // all of it, or what comes before ch
+	ch   []byte
 }
 
-func subChanges(id string, ch []byte) []byte {
-	return []byte(`{"id":` + jq(id) + `,"ch":` + string(ch) + `}`)
+// largeChanges is the size from which a frame refers to an item's changes
+// instead of copying them, so that many users who open one large list at the same
+// moment need the memory for it once. (The WebSocket library passes on
+// a piece of more than 32 KB without copying it.)
+const largeChanges = 64 << 10
+
+func (f *frame) encode(seq uint64) message {
+	n := 64
+	for _, it := range f.subs {
+		n += len(it.head) + 2
+		if len(it.ch) < largeChanges {
+			n += len(it.ch)
+		}
+	}
+	for _, a := range f.acks {
+		n += len(a) + 1
+	}
+	var m message
+	b := make([]byte, 0, n)
+	b = append(b, `{"t":"sync","seq":`...)
+	b = strconv.AppendUint(b, seq, 10)
+	b = append(b, `,"subs":[`...)
+	for i, it := range f.subs {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = append(b, it.head...)
+		if it.ch == nil {
+			continue
+		}
+		if len(it.ch) < largeChanges {
+			b = append(b, it.ch...)
+		} else {
+			m = append(m, b, it.ch)
+			b = b[len(b):]
+		}
+		b = append(b, '}')
+	}
+	b = append(b, `],"acks":[`...)
+	for i, a := range f.acks {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = append(b, a...)
+	}
+	return append(m, append(b, `]}`...))
 }
 
-func subReset(id string, shape, ch []byte) []byte {
-	return []byte(`{"id":` + jq(id) + `,"reset":true,"shape":` + string(shape) + `,"ch":` + string(ch) + `}`)
+func subChanges(id string, ch []byte) item {
+	return item{[]byte(`{"id":` + jq(id) + `,"ch":`), ch}
+}
+
+func subReset(id string, shape, ch []byte) item {
+	return item{[]byte(`{"id":` + jq(id) + `,"reset":true,"shape":` + string(shape) + `,"ch":`), ch}
 }
 
 func errorJSON(code, msg string) string {
@@ -620,8 +663,8 @@ func errorJSON(code, msg string) string {
 	return string(b)
 }
 
-func subError(id, code, msg string) []byte {
-	return []byte(`{"id":` + jq(id) + `,"error":` + errorJSON(code, msg) + `}`)
+func subError(id, code, msg string) item {
+	return item{head: []byte(`{"id":` + jq(id) + `,"error":` + errorJSON(code, msg) + `}`)}
 }
 
 func ackResult(id, result string) []byte {

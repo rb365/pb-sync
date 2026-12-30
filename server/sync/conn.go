@@ -35,13 +35,39 @@ type conn struct {
 	expelled atomic.Bool // the login has ended: the reader ignores what still arrives
 }
 
+// message is one outgoing WebSocket message, in pieces. Several messages may share a piece.
+type message [][]byte
+
+func (m message) len() (n int) {
+	for _, p := range m {
+		n += len(p)
+	}
+	return n
+}
+
+func (m message) write(ws *websocket.Conn) error {
+	if len(m) == 1 {
+		return ws.WriteMessage(websocket.TextMessage, m[0])
+	}
+	w, err := ws.NextWriter(websocket.TextMessage)
+	if err != nil {
+		return err
+	}
+	for _, p := range m {
+		if _, err := w.Write(p); err != nil {
+			return err
+		}
+	}
+	return w.Close()
+}
+
 // sendQueue holds a connection's outgoing frames: filled by the loop and by
 // presence, emptied by the connection's writer. It grows with the backlog; a channel sized for
 // the largest allowed backlog costs 24 KB per connection at the default of
 // 1024 frames, most of the memory of an idle connection.
 type sendQueue struct {
 	mu     gosync.Mutex
-	q      [][]byte
+	q      []message
 	closed bool
 	wake   chan struct{} // capacity 1: something to take, or closed
 }
@@ -57,7 +83,7 @@ func (s *sendQueue) signal() {
 
 // put queues a frame; false when max frames are already waiting. A closed
 // queue discards it (presence can send while the loop drops the connection).
-func (s *sendQueue) put(msg []byte, max int) bool {
+func (s *sendQueue) put(msg message, max int) bool {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -82,7 +108,7 @@ func (s *sendQueue) close() {
 
 // take waits for frames and returns all that are queued; ok is false once
 // the queue is closed and empty.
-func (s *sendQueue) take() (msgs [][]byte, ok bool) {
+func (s *sendQueue) take() (msgs []message, ok bool) {
 	for {
 		s.mu.Lock()
 		msgs, s.q = s.q, nil
@@ -288,7 +314,7 @@ func (c *conn) writeAll() {
 				break // keep draining until the loop drops the connection
 			}
 			_ = c.ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if err := c.ws.WriteMessage(websocket.TextMessage, msg); err != nil {
+			if err := msg.write(c.ws); err != nil {
 				c.ws.Close()
 				failed = true
 			}
