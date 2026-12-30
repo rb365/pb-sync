@@ -57,6 +57,7 @@ for rep in ${REPS:-1 2 3}; do
         done; done;;
       cost) for cell in ${CELLS:-iso-s4 iso-s4-gc iso-s1-gc shared-s4}; do for cfg in ${CONFIGS:-one readers writer both}; do
           echo "$cfg $(${LOCK:+flock "$LOCK"} env WORK="$WORK" OUT="$OUT/cost/$cfg" CELLS="$cell" REPS="$rep" SYSTEMS=bun FLAGS="$(flags "$cfg")" "$HERE/bun_run_matrix.sh")"
+          sed -i "s#$WORK#WORK#g" "$OUT/cost/$cfg"/*.json # no paths of this machine
         done; done;;
       *) echo "unknown part $part"; exit 2;;
     esac

@@ -82,7 +82,7 @@ def cost():
         for cfg, ds in sorted(cfgs.items(), key=lambda x: rank(x[0])):
             bad = sum(d["deliveries"]["missing"] + d["deliveries"]["foreign_received"] + d["writes"]["failed"] for d in ds)
             two = lambda v: f"{v:.2f}"
-            rows.append([cfg, len(ds), cell([d.get("writes_per_second") for d in ds]), cell([d["latency_ms"]["p50"] for d in ds], two), cell([d["latency_ms"]["p95"] for d in ds], two),
+            rows.append([cfg, len(ds), cell([d.get("writes_per_second") for d in ds]), cell([(d.get("latency_ms") or {}).get("p50") for d in ds], two), cell([(d.get("latency_ms") or {}).get("p95") for d in ds], two),
                          cell([d["load"]["seconds"] for d in ds], two), cell([d["server_cpu_s"] for d in ds], two), cell([d["rss_idle_bytes"]["total"] / 1e6 for d in ds]), cell([d["rss_hwm_bytes"]["total"] / 1e6 for d in ds]), bad])
         table(c, ["threads", "runs", "writes/s", "p50 ms", "p95 ms", "load s", "CPU s", "idle MB", "peak MB", "bad"], rows)
 
