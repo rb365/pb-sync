@@ -85,3 +85,9 @@ Bun with checkpoint thread 6,996 and 3.5.
 
 A shared list is where Bun stays ahead (1,574): per frame both cost 7-8 µs, but Bun's single thread
 puts more writes in each frame (152,834 frames for 2,000 writes; Go about 600,000, estimated from its iterations per second).
+
+## Small machine, one CPU (round 1 of 3; the event 3 times a round)
+
+50 users open the same 3.4 MB list at once: peak memory 482 -> 113 MB without a limit, 510 -> 120 MB at
+512 MB; longest canary delay 504 -> 68 ms. A login during a 1 s method: 1,010 -> 12 ms.
+`pbsyncbench real -kind go -exp slow -users 50 -cpus 0 -mem 512 -times 3 -events bigloads` (or `burn:1000`).
