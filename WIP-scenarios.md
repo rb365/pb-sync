@@ -105,7 +105,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   Fixed; the run above is the only finished job it hid (looked for logs without a last line).
 
 <!-- tables -->
-## Tables measured so far (21:39 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (21:47 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -211,9 +211,9 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | server | machine | n | start ms | 0 | 100 | 1,000 | 5,000 | 5 s after | 60 s after | cgroup at 5,000 | connect 4,000 s | cores idle at 5,000 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | c | 512 MB, 1 CPU | 2 | 125 (117–134) | 30.3 (30.2–30.4) | 35.5 (35.4–35.7) | 65.6 (65.4–65.8) | 204 (202–206) | 204 (202–206) | 204 (202–206) | 252 (250–255) | 8.02 (8.02–8.02) | 0.01 (0.01–0.01) |
-| c | no limit, 4 CPUs | 7 | 108 (102–118) | 30.8 (30.8–30.8) | 37.6 (37.4–37.7) | 67.2 (54.2–145) | 198 (195–200) | 137 (79.2–223) | 137 (79.2–223) |  | 8 (8–8) | 0.01 (0.01–0.01) |
+| c | no limit, 4 CPUs | 2 | 105 (102–108) | 30.8 (30.8–30.8) | 37.6 (37.4–37.7) | 68.0 (67.2–68.9) | 198 (195–200) | 199 (198–200) | 199 (198–200) |  | 8 (8–8) | 0.01 (0.01–0.01) |
 | bun | 512 MB, 1 CPU | 2 | 127 (112–143) | 34.2 (33.2–35.2) | 43.2 (43.2–43.2) | 58.2 (58.1–58.3) | 114 (114–115) | 108 (107–110) | 105 (104–105) | 152 (151–153) | 8 (8–8.01) | 0 (0–0.01) |
-| bun | no limit, 4 CPUs | 7 | 101 (77.2–116) | 35.7 (35.6–35.8) | 43.8 (43.7–43.8) | 59.0 (41.9–153) | 115 (114–115) | 82.9 (44.1–221) | 79.9 (43.4–222) |  | 8 | 0 (0–0.01) |
+| bun | no limit, 4 CPUs | 2 | 115 (113–116) | 35.7 (35.6–35.8) | 43.8 (43.7–43.8) | 59.1 (59.0–59.2) | 115 (114–115) | 111 (111–111) | 105 (105–105) |  | 8 | 0 (0–0.01) |
 
 ### E4: kill -9 and start again
 
@@ -255,6 +255,7 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 <!-- /tables -->
 
 ## Plan
-Jobs are lines of a scratch file run by several workers, each line under one hold of the lock; `ls results-real/*`
-shows what is done (SKIP=1 leaves those out). Order: grid round 1, foot, E1 rounds 2 and 3 (cell `all`), restart, day,
-soak; then round 2 of the grid with QUICK=1.
+
+Measured: E1 (3 rounds, 4 cores 1), footprint (2), grid (2 in most cells), restart (default flags 2, group commit 1), day (2).
+Last: the soaks (20 minutes, 300 users, one lock hold each, 1 round, Go then Bun). Then the final report. Not planned: idle users at
+2 GB and with 2 CPUs (memory decides, one CPU was at most 0.14 busy), more than 19,000 users (the data set ends there).

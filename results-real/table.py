@@ -82,7 +82,8 @@ def e1():
 
 def e2():
     rows = []
-    for (s, p), ds in sorted(group(load("e2"), "sys", "profile").items(), key=lambda x: rank(x[0][0])):
+    foot = [d for d in load("e2") if not re.search(r"-(subs|sparse)\d$", d["label"])] # those: percost
+    for (s, p), ds in sorted(group(foot, "sys", "profile").items(), key=lambda x: rank(x[0][0])):
         by = {}
         for d in ds:
             for x in d["data"]["steps"]:
