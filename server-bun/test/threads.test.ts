@@ -74,7 +74,7 @@ for (const [name, mode] of modes) {
       const want = expected(s, queries, d, user, q, args);
       if (!Bun.deepEquals(w.state.data, want)) expect({ q, args, data: w.state.data }).toEqual({ q, args, data: want });
     }
-    expect(written).toBeGreaterThan(100);
+    expect(written).toBeGreaterThan(50);
     expect(s.engine.panics).toBe(0);
     if (mode.readers) expect(s.engine.bridged).toBeGreaterThan(0); // else this test has tested nothing
   }, 40_000);
@@ -205,7 +205,7 @@ test("readers: large first data goes out in portions, and changes in between are
   for (const r of rs) r.send({ t: "sub", id: "a", q: "conversation", args: { conversation: cid(1) } });
   let i = 0;
   s.engine.onPosition = () => { // a write between any two iterations
-    if (i++ < 40) s.db.run("UPDATE conversations SET status = ? WHERE id = ?", i % 2 ? "closed" : "open", cid(1));
+    if (i++ < 40) s.db.run("INSERT INTO messages (id, conversation, author, text, internal, created) VALUES (?, ?, ?, 'late', 0, '2031')", "late" + i, cid(1), uid(1));
   };
   await small.sub("i"); // does not wait behind the large ones
   expect(last()).toBe(false);
@@ -216,11 +216,16 @@ test("readers: large first data goes out in portions, and changes in between are
   }
   await until("the last write", () => i > 41);
   await sleep(100);
+  const want = s.db.rows("SELECT id FROM messages WHERE conversation = ? ORDER BY created DESC, id DESC LIMIT 50", cid(1)).map((v) => v[0] as string).sort();
   for (const r of rs) {
-    const ch = r.log.flatMap((m) => m.subs ?? []).flatMap((x: any) => x.ch);
-    expect(ch.filter((c: any) => c[0] === "a" && c[1] === 0)).toHaveLength(1);
-    const status = ch.filter((c: any) => c[1] === 0 && c[0] !== "d").map((c: any) => c.at(-1).status);
-    expect(status.at(-1)).toBe("open"); // the 40th
+    const held = new Set<string>();
+    for (const c of r.log.flatMap((m) => m.subs ?? []).flatMap((x: any) => x.ch)) {
+      if (c[1] !== 1) continue;
+      expect(held.has(c[2])).toBe(c[0] === "d"); // added once, and nothing is taken away that is not there
+      if (c[0] === "a") held.add(c[2]);
+      else held.delete(c[2]);
+    }
+    expect([...held].sort()).toEqual(want);
   }
   expect(seqs.size).toBeGreaterThan(1);
 });

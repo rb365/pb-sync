@@ -31,7 +31,7 @@ export function runThread(apps: Record<string, AppDef>) {
 }
 
 function reader(app: AppDef, _: AppThreadInit, file: string) {
-  const db = new Db(file, true);
+  const db = new Db(file, true, 8); // what it misses there it finds in the system's cache
   const tables = new Map(app.collections.map((c) => [c.name, c]));
   const planner = new Planner(tables);
 
