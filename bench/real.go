@@ -63,8 +63,9 @@ type realRun struct {
 	series   []rsample
 	errs     map[string]int
 	errNotes []string
-	killed   time.Time // restart: when
-	down     time.Time // the server is not running since; zero: it runs
+	unseen   map[string]int // messages that did not reach inboxes, and how many
+	killed   time.Time      // restart: when
+	down     time.Time      // the server is not running since; zero: it runs
 }
 
 func (r *realRun) base() string { return fmt.Sprintf("http://127.0.0.1:%d", r.cfg.port) }
@@ -251,6 +252,23 @@ func (r *realRun) checkLedger(db *sql.DB) (LedgerCheck, error) {
 	return out, nil
 }
 
+// hidden counts the missing deliveries that nobody was owed: an inbox shows
+// the last message of a conversation, by time and then by id. A message that got the
+// same millisecond as another one of its conversation, and the smaller id, is never the last.
+func (r *realRun) hidden(db *sql.DB) (n int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for m, k := range r.unseen {
+		var there int
+		_ = db.QueryRow(`SELECT count(*) FROM messages a JOIN messages b ON b.conversation = a.conversation AND b.created = a.created AND b.id > a.id
+			WHERE a.text LIKE '% ' || ? || ' %'`, m).Scan(&there)
+		if there > 0 {
+			n += int64(k)
+		}
+	}
+	return n
+}
+
 // ---- the result ----
 
 type realResult struct {
@@ -341,7 +359,7 @@ func realMain(argv []string) {
 }
 
 func realRunOne(cfg *realConfig) error {
-	r := &realRun{cfg: cfg, net: &netStats{}, lat: &latencies{m: map[string][]latSample{}}, errs: map[string]int{}}
+	r := &realRun{cfg: cfg, net: &netStats{}, lat: &latencies{m: map[string][]latSample{}}, errs: map[string]int{}, unseen: map[string]int{}}
 	tmpl, tokens, err := r.template()
 	if err != nil {
 		return err
@@ -434,8 +452,9 @@ func realRunOne(cfg *realConfig) error {
 		res.Memory["anon_peak"] = max(res.Memory["anon_peak"], s.Anon)
 	}
 	res.Machine["other_cores"], res.Machine["steal_cores"] = round3(busy/float64(max(1, len(r.series)))), round3(stolen/float64(max(1, len(r.series))))
+	var hidden int64
 	if db, err := sql.Open("sqlite", "file:"+dir+"/data.db"); err == nil {
-		res.DB = dbSizes(db, dir)
+		res.DB, hidden = dbSizes(db, dir), r.hidden(db)
 		l, err := r.checkLedger(db)
 		if err != nil {
 			r.logf("ledger: %v", err)
@@ -445,7 +464,7 @@ func realRunOne(cfg *realConfig) error {
 		db.Close()
 	}
 	res.Actions, res.Acked = r.actions.Load(), r.ackedAll.Load()
-	res.Deliver = map[string]int64{"expected": r.expected.Load(), "missing": r.missing.Load(), "interrupted": r.interrupted.Load(), "foreign": r.net.foreign.Load()}
+	res.Deliver = map[string]int64{"expected": r.expected.Load(), "missing": r.missing.Load(), "missing_not_owed": hidden, "interrupted": r.interrupted.Load(), "foreign": r.net.foreign.Load()}
 	res.Errors, res.ErrSample = r.errs, r.errNotes
 	res.Latency = map[string]LatencyMS{"deliver": r.lat.stats("deliver ", r.t0, time.Time{}), "ack": r.lat.stats("ack ", r.t0, time.Time{})}
 	for k := range r.lat.m {
@@ -459,8 +478,8 @@ func realRunOne(cfg *realConfig) error {
 	if err := os.WriteFile(name, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	r.logf("deliver p50 %.1f p95 %.1f p99 %.1f max %.0f ms; expected %d missing %d foreign %d; errors %d; drops %d; deaths %d; compared %v",
-		res.Latency["deliver"].P50, res.Latency["deliver"].P95, res.Latency["deliver"].P99, res.Latency["deliver"].Max, r.expected.Load(), r.missing.Load(),
+	r.logf("deliver p50 %.1f p95 %.1f p99 %.1f max %.0f ms; expected %d missing %d (%d not owed) foreign %d; errors %d; drops %d; deaths %d; compared %v",
+		res.Latency["deliver"].P50, res.Latency["deliver"].P95, res.Latency["deliver"].P99, res.Latency["deliver"].Max, r.expected.Load(), r.missing.Load(), hidden,
 		r.net.foreign.Load(), r.nErrs(), res.Net["drops"], len(r.srv.Deaths), res.Compared)
 	r.logf("wrote %s", name)
 	return nil

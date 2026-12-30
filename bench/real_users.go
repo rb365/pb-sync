@@ -157,6 +157,11 @@ func (w *rws) overdue(age time.Duration) {
 		}
 		for s := range x.want {
 			w.r.missing.Add(1)
+			if x.kind == "send" && s.sub == "inbox" {
+				w.r.mu.Lock()
+				w.r.unseen[strings.TrimPrefix(key, "m:")]++
+				w.r.mu.Unlock()
+			}
 			w.r.net.note("missing: %s %s to user %s (%s) after %v", x.kind, key, s.u.c.user, s.sub, time.Since(x.start).Round(time.Millisecond))
 		}
 		w.finish(key, x)
