@@ -93,7 +93,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   40 users compared were equal to a fresh load.
 
 <!-- tables -->
-## Tables measured so far (17:58 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (18:08 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -128,7 +128,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | memory |  | 1 CPU | 2 CPUs | 4 CPUs, shared with the load |
 |---|---|---|---|---|
 | 256 MB | idle users | **12,000+** (190 MB, 0.01 cores) |  |  |
-| 256 MB | active users | **8,000** (235 MB, 0.61 cores); then: 797 of 1000 users have no data after 45s | **8,000** (225 MB, 0.66 cores); then: p95 over 100 ms |  |
+| 256 MB | active users | **8,000** (235 MB, 0.61 cores); then: 797 of 1000 users have no data after 45s | **8,000 / 8,000** (219 (213–225) MB, 0.63 (0.6–0.66) cores); then: p95 over 100 ms |  |
 | 256 MB | writes/s | **3,000** (173 MB, 0.75 cores); then: p95 over 50 ms |  |  |
 | 512 MB | idle users | **19,000+** (253 MB, 0 cores) |  |  |
 | 512 MB | active users | **13,000** (409 MB, 0.62 cores); then: p95 over 100 ms | **13,000+** (403 MB, 0.8 cores) |  |
@@ -217,7 +217,6 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 ## Jobs still to run, in order (`m` = `./real_run_matrix.sh` with SKIP=1 under the lock)
 
 ```
-m REPS=2 QUICK=1 CELLS=active STEPS=11000,13000,14500,16000 PROFILES="512:0 512:0,1" SYSTEMS="bun"
 m REPS=2 QUICK=1 CELLS=active STEPS=7000,9000,11000 PROFILES="512:0,1" SYSTEMS="c"
 m REPS=2 QUICK=1 CELLS=active STEPS=7000,8000,9000,11000 PROFILES="1024:0" SYSTEMS="c"
 m REPS=2 QUICK=1 CELLS=active STEPS=9000,11000,13000 PROFILES="1024:0,1 2048:0,1" SYSTEMS="c"
