@@ -42,6 +42,12 @@ python3 ../results-real/table.py e1 /tmp/res
 | `restart` | `kill -9` with everybody connected and writes on their way, then a start |
 | `day` | the full mix for `-minutes` |
 
+`-subs 0|1|2` and `-sparse` (idle users): fewer open queries, or one user per workspace; what a
+connection, a query and a workspace cost (`table.py percost`). `-quick`: a shorter look at what
+happens past the limit. `real_run_matrix.sh` with `SKIP=1` leaves out the runs that have a result, and
+its cell `all` is `slow`, `big` and `logins` in one run. `table.py` prints `e1` to `e6`, `grid` (users
+and writes that fit, by memory and CPUs), `cpu` (by thread), `checks` and `noise`.
+
 - **A virtual user** logs in with a stored token, has its workspace's inbox and list open, waits
   (exponential, mean `-think`), and then sends a message (30 of 100), changes an item (25), adds
   one (8), removes one (8), opens or closes a conversation (4), opens a conversation with
@@ -56,6 +62,11 @@ python3 ../results-real/table.py e1 /tmp/res
   each message is in the database once if it was acknowledged, at most once if not.
 - When the server dies it is started again after a second, as a container platform would do;
   `deaths` in the result has the reason (`oom`).
+
+`missing` in the checks counts messages that a subscribed client never saw; `missing_not_owed` are those
+of them that lost a tie: an inbox shows the last message only, and when two are written in the
+same millisecond nobody is owed the other one. `machine` in a result has the CPU that others used
+during the run (`other_cores`) and what the hypervisor took: repeat a run that `table.py noise` lists.
 
 The load generator should have CPUs of its own (`taskset`). Memory in the results: `rss` counts
 the pages of the executable that are in memory; `anon` does not; `cgroup` also has the page cache.
