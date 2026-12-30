@@ -4,13 +4,8 @@ Notes for whoever continues. Machine of 30 December (4 vCPU Xeon 2.10 GHz); comp
 
 ## State
 
-- Written: savepoints per call (`sync/writer.go`), direct statements (`sync/direct.go`, `--direct`),
-  thin record API (`sync/thin.go`, `--thin`), queued calls (`--queue-calls N`), checkpoints off the
-  writer (`sync/checkpoint.go`, `--checkpoint-thread`), the C driver's own statement cache
-  (`--db-stmts`, default 100), cheaper JSON and SQL text in the loop. Tests in `thin_test.go`.
-- Tests (92 + package sync) pass on the C driver with default flags and with every option on.
-- Next: the other test paths, time budget, benchmarks (`bench/thin_run_matrix.sh`), deliberate breaks,
-  then the two small-machine items.
+Everything asked for is written, tested and measured. Flags: `server/README.md`. Open: nothing that blocks
+integration; ideas at the end.
 
 ## Surprises
 
@@ -66,8 +61,15 @@ round, all systems) and stays under 10 minutes.
 
 All pass (95 tests on the C driver, 93 on the Go driver, plus package sync), on: default flags; group commit 16 +
 prepare; and everything on. On the C driver also each of direct, thin, checkpoint thread and queued calls.
-Breaks caught so far: no rollback to the savepoint, hooks left in PocketBase's list, broken
-transaction not run again, slot not given back, log never written from the start again.
+The 43 client tests pass with default flags and with everything on.
+
+Breaks, each caught by the test named: no rollback to the savepoint (BatchSavepoints); hooks of a failed
+call left in PocketBase's list (BatchSavepoints); broken transaction not run again (BatchBrokenTransaction);
+savepoints off (BatchSavepoints); insert without a required field (ThinChecks); update blanks a
+required field (ThinChecks, test added); no relation check (ThinChecks); tables kept across a schema change
+(ThinSchemaChange) and after its rollback (ThinSchemaChange, test added); autodate not touched
+(ThinReadWrite); slot not given back, newest first (QueueCalls); no checkpoints, log never written from the
+start again (Checkpoints); no duplicate check (ExactlyOnce); context used after the method (ThinReadWrite).
 
 ## Steps added up (burst without group commit, 3 rounds, median)
 
@@ -86,11 +88,22 @@ Bun with checkpoint thread 6,996 and 3.5.
 A shared list is where Bun stays ahead (1,574): per frame both cost 7-8 µs, but Bun's single thread
 puts more writes in each frame (152,834 frames for 2,000 writes; Go about 600,000, estimated from its iterations per second).
 
-## Small machine, one CPU (round 1 of 3; the event 3 times a round)
+## Small machine, one CPU (3 rounds, the event 3 times in each: 9 events, median and range)
 
-50 users open the same 3.4 MB list at once: peak memory 482 -> 113 MB without a limit, 510 -> 120 MB at
-512 MB; longest canary delay 504 -> 68 ms. A login during a 1 s method: 1,010 -> 12 ms.
-`pbsyncbench real -kind go -exp slow -users 50 -cpus 0 -mem 512 -times 3 -events bigloads` (or `burn:1000`).
+| | before | after |
+|---|---|---|
+| 50 users open one 3.4 MB list, no limit: peak MB | 482 (403-568) | 101 (86-120) |
+| the same at 512 MB: peak MB; deaths | 462 (412-510); 1 | 104 (83-138); 0 |
+| longest delivery delay of the canary meanwhile, ms (512 MB) | 399 (217-2,456) | 61 (22-131) |
+| login during a method of 1 s, ms | 1,009 (1,004-1,018) | 22 (12-64) |
+
+`pbsyncbench real -kind go -exp slow -users 50 -cpus 0 -mem 512 -times 3 -events bigloads` (or `burn:1000`),
+a `-work` folder per binary: the login setting is only made in a new database.
+
+## Ideas not done
+
+- 10,000 connections cost Go 536-564 MB and Bun 243 MB idle: goroutines and buffers per connection, not the write path.
+- Shared lists: fewer, fuller frames (see Loop pacing).
 
 ## Final comparison (3 rounds, median and range; each round starts with another system)
 
