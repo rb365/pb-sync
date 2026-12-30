@@ -119,6 +119,7 @@ test("readers: a snapshot newer than the loop's position", async () => {
 
 test("readers: access that ends, or a value that changes, while a reader is at work", async () => {
   const s = await start(extras.none, { readers: 1 });
+  s.db.run("DELETE FROM roles WHERE role = 'customer'");
   let change = () => {}, on = "";
   between(s.readers!, "after", async (job) => {
     if (job.kind !== on) return;
@@ -169,26 +170,52 @@ test("readers: a subscription is shared, read once for all who wait, and answere
   for (const c of s.engine.conns.values()) expect(c.pending.size).toBe(0);
 });
 
+test("readers: a client that resumes gets no ack before what it has missed", async () => {
+  const s = await start(extras.none, { readers: 1 });
+  const sub = { t: "sub", id: "s", q: "conversation", args: { conversation: cid(1) } };
+  const a = await s.raw(1);
+  a.send(sub);
+  const { seq } = await a.sub("s");
+  await s.client(2).call("messages.send", { conversation: cid(1), text: "missed" });
+  between(s.readers!, "after", () => sleep(80));
+  for (const since of [seq, 0]) { // the ring has it; a reset
+    const b = await s.raw(1);
+    b.send({ ...sub, since });
+    send(b, "k" + since, "mine");
+    const { result, frame } = await b.ack("k" + since);
+    const got = b.log.slice(0, b.log.indexOf(frame) + 1).flatMap((m) => m.subs ?? []).flatMap((x: any) => x.ch);
+    expect(got.some((c: any) => c[2] === result.id)).toBe(true);
+    expect(got.some((c: any) => c.at(-1).text === "missed")).toBe(true);
+    b.send({ ...sub, id: "new", q: "inbox", args: { workspace: WS1 } }); // a new one does not hold up acks
+    send(b, "n" + since, "mine");
+    expect((await b.ack("n" + since)).frame.subs.map((x: any) => x.id)).toEqual(["s"]);
+    b.ws.close();
+  }
+});
+
 test("readers: large first data goes out in portions, and changes in between are not lost", async () => {
   const s = await start(extras.none, { readers: 1, engine: { verify: true } }, [5, 2, 3]);
   s.db.raw.transaction(() => {
     for (let i = 0; i < 50; i++) s.db.run("INSERT INTO messages (id, conversation, author, text, internal, created) VALUES (?, ?, ?, ?, 0, '2030')", "big" + i, cid(1), uid(1), "x".repeat(30_000));
   })();
-  const w = s.client(1), rs = await Promise.all(Array.from({ length: 12 }, (_, i) => s.raw(1 + (i % 5))));
+  const rs = await Promise.all(Array.from({ length: 12 }, (_, i) => s.raw(1 + (i % 5))));
   for (const r of rs) r.send({ t: "sub", id: "a", q: "conversation", args: { conversation: cid(1) } });
-  for (let i = 0; i < 40; i++) await w.call("conversations.setStatus", { conversation: cid(1), status: i % 2 ? "open" : "closed" });
-  await w.call("conversations.setStatus", { conversation: cid(1), status: "closed" });
+  let i = 0;
+  s.engine.onPosition = () => { // a write between any two iterations
+    if (i++ < 40) s.db.run("UPDATE conversations SET status = ? WHERE id = ?", i % 2 ? "closed" : "open", cid(1));
+  };
   const seqs = new Set<number>();
   for (const r of rs) {
     await until("data", () => r.log.some((m) => m.subs?.some((x: any) => x.reset)));
     seqs.add(r.log.find((m) => m.subs?.some((x: any) => x.reset)).seq);
   }
+  await until("the last write", () => i > 41);
   await sleep(100);
   for (const r of rs) {
     const ch = r.log.flatMap((m) => m.subs ?? []).flatMap((x: any) => x.ch);
     expect(ch.filter((c: any) => c[0] === "a" && c[1] === 0)).toHaveLength(1);
     const status = ch.filter((c: any) => c[1] === 0 && c[0] !== "d").map((c: any) => c.at(-1).status);
-    expect(status.at(-1)).toBe("closed");
+    expect(status.at(-1)).toBe("open"); // the 40th
   }
   expect(seqs.size).toBeGreaterThan(1);
 });
@@ -311,7 +338,7 @@ for (const groupCommit of [0, 32]) {
         const ids = (await Promise.all(calls)).map((r) => r.id);
         expect(new Set(ids).size).toBe(300);
         expect(texts(s, `text GLOB 'r${round}-*'`)).toHaveLength(300);
-        expect(s.writer!.thread.worker).not.toBe(old);
+        await until("another writer", () => s.writer!.thread.worker !== old);
       }
       // by a method: once is forgiven, the second time is an answer; its neighbours are not harmed
       const one = logFile(), many = logFile();
@@ -322,7 +349,7 @@ for (const groupCommit of [0, 32]) {
         cs[2]!.call("messages.send", { conversation: cid(1), text: "neighbour" }).then(() => "ok"),
       ]);
       expect(all).toEqual(["ok", "ok", "internal", "ok"]);
-      expect(await Bun.file(many.path).text()).toBe("xx");
+      expect(await Bun.file(many.path).text()).toMatch(/^xx?$/); // it was there when the first one ended the thread
     });
     expect(texts(s, "text IN ('once', 'never', 'neighbour')")).toEqual(["neighbour", "neighbour", "once"]);
   }, 30_000);

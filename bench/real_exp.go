@@ -197,6 +197,7 @@ func (r *realRun) watchRSS() (chan struct{}, chan float64) {
 // event prepares one event: what it returns first is measured.
 //
 //	burn:MS, sleep:MS   a method that computes, or waits without computing
+//	sleepAction:MS      the same wait in an action (only the Bun server has it)
 //	slowlist:MS         a query function that computes
 //	slowlists:MS        20 users subscribe to that query at once
 //	bigload             one user loads the list of 20,000 items for the first time
@@ -255,7 +256,7 @@ func (r *realRun) event(name string, ms, n int) (fn func(extra map[string]any) e
 	}
 	const wait = 2 * time.Minute
 	switch name {
-	case "burn", "sleep":
+	case "burn", "sleep", "sleepAction":
 		_, err = probes(1, "")
 		fn = func(map[string]any) error {
 			_, _, err := cs[0].callWait("bench."+name, map[string]any{"ms": ms}, wait)

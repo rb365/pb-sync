@@ -434,8 +434,7 @@ export class Engine {
     } finally {
       this.read.run("COMMIT");
     }
-    for (const a of this.acks) if (!a.c.closed) this.frameOf(a.c).acks.push(a.ack);
-    this.acks = [];
+    this.sendAcks();
     if (tm) t3 = performance.now();
     this.onPosition?.(pos);
     this.sendFrames(pos);
@@ -450,6 +449,23 @@ export class Engine {
     if (roleUsers.size || changed.size) this.presence.recheck(roleUsers, changed);
   }
 
+  /**
+   * Puts the acks into the frames, except those of clients that are resuming a subscription
+   * on a reader: such a client still shows what it had before it lost its connection, and an
+   * ack must not come before its effects. A new subscription, which shows nothing yet, holds up none.
+   */
+  private sendAcks() {
+    const acks = this.acks;
+    this.acks = [];
+    for (const a of acks) {
+      if (a.c.closed) continue;
+      let resuming = false;
+      for (const p of a.c.pending.values()) resuming ||= p.since !== undefined;
+      if (resuming) this.acks.push(a);
+      else this.frameOf(a.c).acks.push(a.ack);
+    }
+  }
+
   /** Applies the entries to the subscriptions each is routed to, and puts their changes into frames. */
   private applyBatch(entries: Entry[], pos: number, roleUsers: Set<string>, changed: Map<string, string | undefined>) {
     if (entries.length === 0) return;
@@ -461,7 +477,7 @@ export class Engine {
         const { conn, result } = e.new as { conn: number; result: unknown };
         if (conn === 0) this.actions.settle(e.id, js(result));
         const c = this.conns.get(conn);
-        if (c) this.frameOf(c).acks.push(ackResult(e.id, js(result)));
+        if (c) this.acks.push({ c, ack: ackResult(e.id, js(result)) });
         continue;
       }
       if (e.table === this.roles) {
