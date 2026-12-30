@@ -16,5 +16,56 @@ Build as in bench/README.md. Then, from bench/:
   were reconnecting on purpose; steps of `capacity` are shorter now.
 - c-lim: GOMEMLIMIT is 80% of the cap (was 90%).
 
+## Causes pinned down in the Go server (for whoever works on it)
+
+**1. The copies when many users open one large list** (allocation profile of 2 single loads and
+2 x 50 loads of a 3.37 MB list, 101 frames, 341 MB = one copy of all). Three full copies per connection:
+- `server/sync/loop.go:627` `subReset`: string concatenation of the shared `s.reset` with the
+  subscription's id, 341 MB. **Kept** in `frame.subs` of all connections until step 5 of
+  `iterate` begins (line ~390), because step 3 answers all requests first.
+- `server/sync/loop.go:615` `frame.encode`: `bytes.Join(f.subs)` copies it again (garbage at once)
+  and `b.Write` copies it a third time into the Buffer (**kept** in the connection's `sendQueue`
+  until its writer has sent it); 407 MB for the two.
+So 50 x 3.37 MB x 2 = 340 MB are live at once, on top of the garbage. gctrace: 390 MB of heap before
+and 211-227 MB after the last collection of the burst, goal 458-489 MB; the process peaks at 481-523 MB
+without a limit. Hence the death at 512 MB. All of it runs on the loop: 0.35-0.5 s without deliveries.
+*Proposed*: a frame as a list of slices (`[][]byte`: head, id, the shared `s.reset`, tail) that the
+writer sends with `NextWriter`, or, when a frame holds one reset only, encode and send connection by
+connection. Then the 50 users share one copy. Bun does share it (a rope string per connection until sent).
+
+**2. 100 logins at once stall one CPU for seconds**: proven. PocketBase checks passwords on the
+request's goroutine (`apis/record_auth_with_password.go:87` `ValidatePassword`, bcrypt cost 10, 80 ms
+of CPU here). `GODEBUG=schedtrace=200` shows 60-250 runnable goroutines during the burst; each gets a
+slice of 10 ms and a delivery needs several turns (reader, writer goroutine, loop, socket writer), each
+at the end of the queue. With at most one check at a time (a private build, below) the canary's
+worst delay fell from 2.9 and 3.6 s to 0.39 and 0.13 s; the last login came after the same 8.1-8.5 s, the
+median login after 4.2-4.5 s, not 8.1-8.2 s. *Proposed fix*, in the server's `setup`, a few lines:
+
+    sem := make(chan struct{}, max(1, runtime.GOMAXPROCS(0)-1))
+    app.OnRecordAuthWithPasswordRequest().BindFunc(func(e *core.RecordAuthWithPasswordRequestEvent) error {
+        sem <- struct{}{}; defer func() { <-sem }()   // or give up with 429 when the request has ended
+        return e.Next()
+    })
+
+(e.Next also waits for the writer, cause 3: with that not fixed, a slow method holds up the semaphore.)
+
+**3. A login waits for a slow method**: proven. `apis/record_helpers.go:122` calls `authAlert`
+(line 589), which ends with `e.App.Save(currentOrigin)` (line 666): a write through PocketBase's single
+write connection (`core/base.go:1273`), held by the method's transaction. With
+`collection.AuthAlert.Enabled = false` a login during `burn:1000` took 35 and 16 ms, not 1,007 and
+1,012 ms. *Proposed*: turn AuthAlert off in `ensureSchema` (the framework sends no such mail), which
+also saves a write per login.
+
+**4. Out of memory at 256 MB without recovery**: a livelock at the limit, not a slow restart. The
+process starts again in 0.12 s; 5,000 clients are back in 3 s, and bring it to the limit again. From
+then on RSS is 247 MB of which 245 MB are anonymous: the kernel has thrown out the program's own
+code (24 MB executable) and every page of the database, and reads them again for every step: 6,000-9,000
+major faults/s, CPU 0.4-0.5 (the rest is waiting for the disk), 0 writes/s, health check > 1 s. The
+kernel does not kill the process because it can still reclaim file pages. It lasts until
+an allocation finally fails (40-70 s), and then begins again. **Bun does the same at its own limit** (9,000 users
+at 256 MB; 7,000 faults/s, no recovery with half the users either). *Proposed*: refuse new
+connections (HTTP 503) above about 85% of the cgroup's limit, on both servers; GOMEMLIMIT for Go
+(being measured).
+
 ## Plan
 G1 grid round 1 is running, then foot, then the rest, then round 2, E1 rounds 2-3, restart, day, soak.
