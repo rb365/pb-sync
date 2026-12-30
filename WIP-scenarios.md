@@ -101,13 +101,13 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   Fixed; the run above is the only finished job it hid (looked for logs without a last line).
 
 <!-- tables -->
-## Tables measured so far (19:23 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (19:33 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
 | memory |  | 1 CPU | 2 CPUs | 4 CPUs, shared with the load |
 |---|---|---|---|---|
-| 256 MB | idle users | **6,000** (237 MB, 0.04 cores); then: the server died |  |  |
+| 256 MB | idle users | **6,000 / 6,000** (238 (237–239) MB, 0.04 (0.03–0.04) cores); then: the server died |  |  |
 | 256 MB | active users | **4,000 / 4,000** (228 (228–229) MB, 0.49 (0.45–0.53) cores); then: the server died | **4,000 / 4,000** (231 (230–232) MB, 0.64 (0.6–0.68) cores); then: the server died |  |
 | 256 MB | writes/s | **600** (91.8 MB, 0.82 cores); then: p95 over 50 ms |  |  |
 | 512 MB | idle users | **13,000+** (454 MB, 0.12 cores) |  |  |
@@ -227,7 +227,6 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 ## Jobs still to run, in order (`m` = `./real_run_matrix.sh` with SKIP=1 under the lock)
 
 ```
-m LIMIT=590 REPS=2 QUICK=1 CELLS=idle STEPS=11000,12000,13000,14000,15000,16000 PROFILES="512:0" SYSTEMS="c"
 m LIMIT=590 REPS=1 CELLS=idle STEPS=13000,16000,19000 PROFILES="1024:0" SYSTEMS="c bun"
 m LIMIT=590 REPS=1 CELLS=rate STEPS=1000,2000,3000,4000,5000,6000 PROFILES="512:0 512:0,1" SYSTEMS="bun-cp"
 m LIMIT=590 REPS=2 CELLS=rate STEPS=400,800,1000,1300,1600,2000 PROFILES="256:0" SYSTEMS="c c-gc"
