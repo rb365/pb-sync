@@ -31,7 +31,8 @@ and 211-227 MB after the last collection of the burst, goal 458-489 MB; the proc
 without a limit. Hence the death at 512 MB. All of it runs on the loop: 0.35-0.5 s without deliveries.
 *Proposed*: a frame as a list of slices (`[][]byte`: head, id, the shared `s.reset`, tail) that the
 writer sends with `NextWriter`, or, when a frame holds one reset only, encode and send connection by
-connection. Then the 50 users share one copy. Bun does share it (a rope string per connection until sent).
+connection. Then the 50 users share one copy. (Bun also makes a copy for each connection when it sends,
+and peaks at 336-361 MB; it sends one connection's frame before it makes the next. Not profiled.)
 
 **2. 100 logins at once stall one CPU for seconds**: proven. PocketBase checks passwords on the
 request's goroutine (`apis/record_auth_with_password.go:87` `ValidatePassword`, bcrypt cost 10, 80 ms
