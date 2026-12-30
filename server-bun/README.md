@@ -210,6 +210,22 @@ after a lost connection still has old data, so its acks wait until its subscript
 A thread that ends is replaced. What it was at is done again, methods with their call ids and so once. What
 ends its thread twice is answered with `internal`. There is no time limit: a method that never returns stops all writes for ever.
 
+What it brings and costs (`results-threads/`, made by `bench/threads_run_matrix.sh`; medians of 3 rounds, 1 CPU and 512 MB, ms).
+Each cell: how late a write arrives at worst | plain HTTP | login | a new client's first data.
+
+| while this runs | one thread | `--readers 1` | `--writer-thread` | both |
+|---|---|---|---|---|
+| a method that computes for 1 s | 989, 997, 1,000, 1,002 | 956, 997, 1,001, 1,003 | 961, 11, 12, 14 | 983, 11, 12, 14 |
+| an action that waits for 2 s | 6.9, 3.5, 7.2, 8.3 | 2.7, 6.4, 6.7, 8.0 | 3.3, 6.1, 7.0, 7.8 | 3.8, 3.3, 6.7, 7.8 |
+| a query that computes for 200 ms | 162, 196, 198, 199 | 2.2, 9.6, 12, 191 | 195, 196, 197, 199 | 2.6, 12, 13, 191 |
+| 50 clients load 20,000 items each | 440, 180, 513, 671 | 9.5, 10, 11, 146 | 443, 156, 569, 626 | 15, 11, 12, 148 |
+
+With `--readers 2` the first data during the slow query takes 16 ms, not 191. Memory (RSS without clients): 36 MB, a reader adds 5, the writer 5
+(with 1,000 clients: 59 MB, +8 and +4). Large loads peak lower with a reader (240 MB, not 320). With both, the server works in 256 MB.
+The writer thread costs CPU, about 10 % more at 1,000 to 2,000 writes/s, and 0.2 ms per write.
+
+Recommended: `--readers 1` on a small machine; `--writer-thread` too if methods can be slow and cannot be made fast or into actions.
+
 ## What a real port would still need
 
 Taken from PocketBase here: collections in code that create their tables, a users collection
