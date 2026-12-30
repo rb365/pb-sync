@@ -43,6 +43,8 @@ export interface GatewayOptions {
 }
 
 const MAX_BACKLOG = 16 << 20; // bytes queued for a client that does not read; then it is closed
+/** The largest message a client may send, in bytes; a connection that sends more is closed. The hello names it, so that the client does not send one. */
+const MAX_MESSAGE = 1 << 20;
 const AUTH_TIMEOUT = 30_000;
 const CORS = {
   "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "authorization, content-type",
@@ -94,7 +96,7 @@ export function startGateway(accounts: Accounts, hub: Hub, opts: GatewayOptions)
       if (typeof l === "string") return end(ws, "auth", l);
       d.state = "open";
       d.exp = l.exp;
-      ws.send(`{"t":"hello","user":${JSON.stringify(l.user)},"build":${JSON.stringify(opts.build)}}`);
+      ws.send(`{"t":"hello","user":${JSON.stringify(l.user)},"build":${JSON.stringify(opts.build)},"max":${MAX_MESSAGE}}`);
       hub.open(ws, l);
       return;
     }
@@ -154,7 +156,7 @@ export function startGateway(accounts: Accounts, hub: Hub, opts: GatewayOptions)
     websocket: {
       data: {} as SocketData,
       perMessageDeflate: false,
-      maxPayloadLength: 1 << 20,
+      maxPayloadLength: MAX_MESSAGE,
       idleTimeout: opts.idleTimeout,
       sendPings: true,
       backpressureLimit: MAX_BACKLOG,

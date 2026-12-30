@@ -247,6 +247,81 @@ test("a call waits through a reconnect", async () => {
   client.close();
 });
 
+test("a message that is too large is not sent: its call, query or room ends, the rest goes on", async () => {
+  const { WS, sockets } = fakeWS({ hello: false });
+  const client = connect({ url: "ws://test", token: "t", WebSocket: WS });
+  const big = { text: "x".repeat(2000) };
+  const tooLarge = { code: "too_large", message: "larger than the 1000 bytes that the server takes in one message" };
+  const refused = (e) => e instanceof Error && e.code === tooLarge.code && e.message === tooLarge.message;
+  const early = client.call("m", big); // before the hello, which names the limit
+  await until("auth", () => sockets[0].of("auth").length);
+  sockets[0].push({ t: "hello", user: "u1", build: "b1", max: 1000 });
+  await assert.rejects(early, refused);
+  await assert.rejects(client.call("m", big), refused);
+  await assert.rejects(client.call("m", { text: "\u20ac".repeat(400) }), refused); // the limit counts bytes: three each
+  assert.equal(client.calls.size, 0);
+
+  let state = null, never = 0;
+  client.subscribe("q", big, (s) => (state = s));
+  assert.equal(state, null); // not during subscribe
+  client.subscribe("q", big, () => never++)(); // ended by the app before the client could
+  await until("the query's end", () => state);
+  assert.deepEqual(state, { data: null, error: tooLarge, ready: false });
+  assert.equal(client.subs.size, 0);
+
+  const ends = [];
+  client.presence("p", {}, big, (_, err) => ends.push(err)); // the join is too large
+  const room = client.presence("p", {}, null, (_, err) => ends.push(err));
+  room.set(big); // a state is
+  await until("the rooms' end", () => ends.length === 2);
+  assert.deepEqual(ends, [tooLarge, tooLarge]);
+  assert.equal(client.rooms.size, 0);
+  room.set({ typing: true }); // a room that has ended sends nothing
+
+  const small = client.call("m", { text: "\u20ac".repeat(200) });
+  await until("call", () => sockets[0].of("call").length);
+  assert.equal(never, 0);
+  assert.deepEqual(sockets[0].sent.map((m) => m.t), ["auth", "unsub", "pjoin", "call"]);
+  sockets[0].push({ t: "sync", seq: 1, acks: [{ id: sockets[0].of("call")[0].id, result: "ok" }] });
+  assert.equal(await small, "ok");
+  assert.equal(sockets.length, 1);
+  client.close();
+});
+
+test("a connection that is closed soon after its hello is tried more and more slowly", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { WS, sockets } = fakeWS();
+  const delays = [];
+  const client = connect({ url: "ws://test", token: "t", WebSocket: WS, onStatus: (s, info) => s === "reconnecting" && delays.push(info.delay) });
+  const turn = () => new Promise((r) => setImmediate(r));
+  const hello = async (n) => {
+    for (let i = 0; i < 5 && client.status !== "open"; i++) await turn();
+    assert.equal(client.status, "open");
+    assert.equal(sockets.length, n);
+  };
+  const drop = async () => {
+    sockets.at(-1).close();
+    await turn();
+    t.mock.timers.tick(delays.at(-1) + 1);
+  };
+  await hello(1);
+  for (let n = 1; n <= 4; n++) {
+    await drop();
+    await hello(n + 1);
+  }
+  // 250 ms, 500 ms, 1 s, 2 s, each within a quarter
+  delays.forEach((d, i) => assert.ok(d >= 187 * 2 ** i && d <= 313 * 2 ** i, `wait ${i}: ${d}`));
+  t.mock.timers.tick(4999);
+  await drop();
+  await hello(6);
+  assert.ok(delays[4] >= 3000, `after 4999 ms: ${delays[4]}`);
+  t.mock.timers.tick(5000); // a connection that has lasted
+  await drop();
+  await hello(7);
+  assert.ok(delays[5] <= 313, `after 5 s: ${delays[5]}`);
+  client.close();
+});
+
 // --- against a real server ---
 
 let srv;
@@ -291,4 +366,37 @@ test("real server: a reconnect, resumed or reset, keeps what is the same", async
   }
   client.close();
   other.close();
+});
+
+test("real server: a call of more than 1 MiB is refused by the client, and the connection goes on", async () => {
+  const statuses = [];
+  const client = connect({ url: srv.ws, token: await srv.login(1), onStatus: (s) => statuses.push(s) });
+  const send = (text) => client.call("messages.send", { conversation: "c00000000000001", text });
+  await assert.rejects(send("x".repeat((1 << 20) + 1)), (e) => e.code === "too_large"); // before the hello
+  await until("open", () => client.status === "open");
+  assert.equal(client.max, 1 << 20);
+  await assert.rejects(send("x".repeat(1 << 20)), (e) => e.code === "too_large");
+  await assert.rejects(send("\u20ac".repeat(350_000)), (e) => e.code === "too_large");
+  client.subscribe("inbox", { workspace: "x".repeat(1 << 20) }, () => {})(); // an unsub of what the server never saw
+  // What fits is the server's to judge: its own limits on a text apply.
+  const fits = await send("x".repeat(4000)).then(() => "sent", (e) => e.code);
+  assert.notEqual(fits, "too_large");
+  assert.equal((await send("after it")).id.length, 15);
+  assert.deepEqual(statuses, ["open"]);
+  client.close();
+});
+
+test("real server: the hello names the limit, and a connection that sends more is closed", async () => {
+  const ws = new WebSocket(srv.ws);
+  const messages = [];
+  let closed = false;
+  ws.onmessage = (ev) => messages.push(JSON.parse(ev.data));
+  ws.onclose = () => (closed = true);
+  await new Promise((r) => (ws.onopen = r));
+  ws.send(JSON.stringify({ t: "auth", token: await srv.login(1) }));
+  await until("hello", () => messages.length);
+  assert.equal(messages[0].t, "hello");
+  assert.equal(messages[0].max, 1 << 20);
+  ws.send(JSON.stringify({ t: "call", id: "big", m: "messages.send", args: { conversation: "c00000000000001", text: "x".repeat(1 << 20) } }));
+  await until("closed", () => closed);
 });

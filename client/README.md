@@ -19,6 +19,9 @@ A complete app is in [`examples/react-helpdesk`](../examples/react-helpdesk).
   again after the reconnect, and the server recognizes it.
 - **Every call settles.** If the client stops first, the call rejects with code `closed` (after
   `close()`) or `auth` (the login ended). Whether the method ran is then unknown.
+- **One message has a limit,** 1 MiB unless the server names another. A call that is larger is
+  not sent and rejects with code `too_large`; a query or a presence room with such arguments
+  ends with that error. Send large content in parts, or as a file.
 - **Unchanged data keeps its identity.** A row is the same object until it or something
   beneath it changes. An array is the same until its elements or their order change. This
   also holds across reconnects, so `===`, `React.memo` and `useMemo` work on rows.
@@ -52,7 +55,9 @@ client.close();
 ```
 
 - **Status:** `connecting`, `open`, `reconnecting`, `error` (the login was refused or has
-  ended; the client has stopped) or `closed`. Reconnecting happens by itself.
+  ended; the client has stopped) or `closed`. Reconnecting happens by itself, after 250 ms at
+  first and up to 10 s when it fails repeatedly. A connection counts as good once it has
+  lasted 5 s.
   `client.status` has the current one. `client.watchStatus(fn)` adds a listener and returns
   the function that removes it.
 - **Errors** have a `code` and a `message`. `call` rejects with an `Error` that has a `code`

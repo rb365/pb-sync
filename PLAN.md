@@ -205,7 +205,7 @@ Client to server:
 Server to client:
 
 ```
-{"t":"hello","user":"<user id>","build":"<build id>"}
+{"t":"hello","user":"<user id>","build":"<build id>","max":<bytes a message of the client may have>}
 {"t":"sync","seq":123,
  "subs":[{"id":"<client sub id>","reset":true,"shape":[...],"ch":[...]}],
  "acks":[{"id":"<call id>","result":...} | {"id":"<call id>","error":{"code":"...","message":"..."}}]}

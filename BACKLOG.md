@@ -262,6 +262,52 @@ Suggested by the comparison, for the Go server:
   savepoint, so a failing call takes back only its own writes and no method runs twice.
   The Go server reruns the batch, which is why its methods must tolerate running twice.
 
+### 15. First findings of the stall tests (30 December)
+
+The bench app (`--bench-app` on both servers) and the stall test (`pbsyncbench real`, see
+`bench/README.md`) are in the repository. The numbers below come from **one round on one
+CPU with 512 MB, taken by the test's author and not re-run.** The container was replaced
+before rounds two and three, the footprint, capacity, restart and soak tests, and the grid
+of machine sizes were pushed; they have to be run again.
+
+**Fixed.** A message over 1 MiB closed the connection, and the client sent the same call
+again after every reconnect, with no wait, for ever: about 40 reconnects in 10 seconds,
+the call never settled, and a small call made after it was never answered either. Now
+both servers name their limit in the hello (`max`), the client does not send what is
+larger (the call rejects with `too_large`, a query or room ends with that error), and the
+wait before a reconnect starts at 250 ms again only after a connection has lasted 5 s.
+
+**Left open by the fix.**
+
+- **A proxy with a smaller limit** than the server's closes the connection all the same.
+  The client then retries every 10 s at most, but the call still never settles. A call
+  could be given up after a few connections that died right after it was sent.
+- **The server still closes** a connection that sends too much; it cannot answer with an
+  error, because the WebSocket libraries give up the message. Only a client that ignores
+  `max` meets this.
+
+**To confirm when the tests are run again** (Go / Bun on one thread):
+
+- **A slow method or a slow query stalls everybody's writes for its full length on both
+  servers** (burn 1 s: 1,019 / 1,011 ms). Go keeps plain HTTP (22 / 996 ms) and new
+  connections with their first data (70 / 1,002 ms) alive meanwhile; Bun does not.
+- **A login waits for a slow method in Go too** (1,005 ms): PocketBase records the origin of
+  each login, which needs the single writer.
+- **Go was killed for lack of memory at 512 MB** when 50 users opened the same list of
+  20,000 rows at once, in 3 runs of 3. It makes a copy of the frame (3.4 MB) for each
+  connection. Bun peaked at 354 MB and stalled for 0.4 s.
+- **100 logins at once** stalled Go's one CPU for 6 s, Bun for 0.3 s. The author's
+  explanation (100 password hashes share the one CPU in time slices; Bun hashes on a
+  thread pool) is not proven.
+- **A bulk insert of 5,000 rows** with 50 subscribers stalled Go for 0.5 s, Bun not at all.
+- **At 256 MB, one pilot run each:** Go carried 4,000 active users and was killed at 5,000;
+  after the restart it stayed at the limit and answered almost nothing for over 3 minutes.
+  Bun carried 7,000, was killed at 8,000 and served again within seconds.
+
+**Lost with the container, to be done again:** the thin write path for the Go server
+(item 14) and the reader and writer threads for the Bun server (item 14, "one thread runs
+everything"). Neither had been pushed.
+
 ## Features to build with the client bindings
 
 ### Pending rows by client-chosen id

@@ -18,6 +18,8 @@ export function connect(opts) {
 
 const BACKOFF_MIN = 250;
 const BACKOFF_MAX = 10000;
+const STABLE = 5000; // a connection that has lasted this long was a good one: the next wait starts at BACKOFF_MIN again
+const MAX_MESSAGE = 1 << 20; // bytes of one message, for a server whose hello names no limit of its own
 
 export class Client {
   constructor({ url, token, onStatus, WebSocket: WS } = {}) {
@@ -37,6 +39,7 @@ export class Client {
     this.nextSub = 1;
     this.nextRoom = 1;
     this.attempt = 0;
+    this.max = MAX_MESSAGE;
     this.closed = false;
     this.stopped = null; // why calls are refused once closed: {code, message}
     this.ws = null;
@@ -71,6 +74,7 @@ export class Client {
       if (this.ws !== ws) return;
       this.ws = null;
       this.ready = false;
+      clearTimeout(this.stable);
       if (this.closed) return;
       const delay = Math.min(BACKOFF_MAX, BACKOFF_MIN * 2 ** this.attempt++) * (0.75 + Math.random() / 2);
       this.setStatus("reconnecting", { delay });
@@ -93,8 +97,20 @@ export class Client {
     if (this.ready) this.sendAuth();
   }
 
+  // send returns false for a message that is too large: the server closes a
+  // connection that sends one, and what is sent again after every reconnect
+  // would close each new one too. Such a message never leaves; its call,
+  // query or room ends with the error "too_large".
   send(msg) {
-    if (this.ready) this.ws.send(JSON.stringify(msg));
+    if (!this.ready) return true; // it goes out after the next hello, and is measured then
+    const text = JSON.stringify(msg);
+    if (tooLarge(text, this.max)) return false;
+    this.ws.send(text);
+    return true;
+  }
+
+  tooLarge() {
+    return { code: "too_large", message: `larger than the ${this.max} bytes that the server takes in one message` };
   }
 
   receive(m) {
@@ -104,11 +120,16 @@ export class Client {
         this.user = m.user;
         this.build = m.build;
         this.ready = true;
-        this.attempt = 0;
+        if (m.max > 0) this.max = m.max;
+        // Not at once: a connection that says hello and is closed again, time
+        // after time, is tried more and more slowly, like one that does not open.
+        clearTimeout(this.stable);
+        this.stable = setTimeout(() => { this.attempt = 0; }, STABLE);
+        this.stable.unref?.();
         if (this.token !== this.sentToken) this.sendAuth(); // setToken while connecting
         this.setStatus("open", { user: m.user, build: m.build, buildChanged });
         for (const [id, s] of this.subs) this.sendSub(id, s);
-        for (const [id, c] of this.calls) this.send({ t: "call", id, m: c.name, args: c.args });
+        for (const [id, c] of this.calls) this.sendCall(id, c);
         for (const [id, r] of this.rooms) this.sendJoin(id, r);
         break;
       }
@@ -133,7 +154,14 @@ export class Client {
     const msg = { t: "sub", id, q: s.name, args: s.args };
     // resume only queries whose store is current to this.seq
     if (s.ready && this.seq !== null) msg.since = this.seq;
-    this.send(msg);
+    if (this.send(msg)) return;
+    // ends as a refusal by the server would end it: in a later turn, with the data cleared
+    queueMicrotask(() => {
+      if (this.subs.get(id) !== s) return;
+      this.subs.delete(id);
+      Object.assign(s, { levels: null, shape: null, data: null, ready: false, ended: true, error: this.tooLarge() });
+      s.notify();
+    });
   }
 
   applyFrame(f) {
@@ -213,14 +241,22 @@ export class Client {
   // acknowledgement (and the call's effects) has been applied. Unacknowledged
   // calls are resent with the same id after a reconnect; the server runs each id once.
   // It rejects with the method's error, or when the client stops (code "closed"
-  // or "auth") before the answer: whether the method ran is then unknown.
+  // or "auth") before the answer: whether the method ran is then unknown. A call
+  // that is too large for one message is not sent and rejects with "too_large".
   call(name, args) {
     if (this.stopped) return Promise.reject(callError(this.stopped));
     const id = uuid();
     return new Promise((resolve, reject) => {
-      this.calls.set(id, { name, args: args || {}, resolve, reject });
-      this.send({ t: "call", id, m: name, args: args || {} });
+      const c = { name, args: args || {}, resolve, reject };
+      this.calls.set(id, c);
+      this.sendCall(id, c);
     });
+  }
+
+  sendCall(id, c) {
+    if (this.send({ t: "call", id, m: c.name, args: c.args })) return;
+    this.calls.delete(id);
+    c.reject(callError(this.tooLarge()));
   }
 
   // presence joins a room and shows who else is in it. onChange(members, err)
@@ -239,7 +275,7 @@ export class Client {
         room.state = state ?? null;
         const me = room.members.get(room.self);
         if (me) me.state = room.state;
-        this.send({ t: "pset", id, state: room.state });
+        if (!this.send({ t: "pset", id, state: room.state })) this.refuseRoom(id, room);
       },
       leave: () => {
         if (!live()) return;
@@ -253,7 +289,14 @@ export class Client {
   }
 
   sendJoin(id, r) {
-    this.send({ t: "pjoin", id, p: r.name, args: r.args, state: r.state });
+    if (!this.send({ t: "pjoin", id, p: r.name, args: r.args, state: r.state })) this.refuseRoom(id, r);
+  }
+
+  // refuseRoom ends a room whose message is too large, as the server's error would.
+  refuseRoom(id, r) {
+    queueMicrotask(() => {
+      if (this.rooms.get(id) === r) this.applyPresence({ id, err: this.tooLarge() });
+    });
   }
 
   applyPresence(m) {
@@ -294,6 +337,7 @@ export class Client {
     this.ready = false;
     this.stopped = error;
     clearTimeout(this.timer);
+    clearTimeout(this.stable);
     if (this.ws) this.ws.close();
     const calls = [...this.calls.values()];
     this.calls.clear();
@@ -304,6 +348,11 @@ export class Client {
 
 function callError({ code, message }) {
   return Object.assign(new Error(message), { code });
+}
+
+// The limit counts bytes of UTF-8: at least one for every UTF-16 unit of the text, at most three.
+function tooLarge(text, max) {
+  return text.length > max || (text.length * 3 > max && new TextEncoder().encode(text).length > max);
 }
 
 // An entry is {parent, row, from, out}: row holds the fields as the server sent

@@ -2,6 +2,7 @@ package sync
 
 import (
 	"encoding/json"
+	"strconv"
 	gosync "sync"
 	"sync/atomic"
 	"time"
@@ -9,6 +10,10 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/pocketbase/pocketbase/core"
 )
+
+// maxMessage is the largest message a client may send, in bytes; a connection
+// that sends more is closed. The hello names it, so that the client does not send one.
+const maxMessage = 1 << 20
 
 // conn is one WebSocket connection. login, subs and closed are owned by the loop,
 // joins by presence.mu. The loop and presence put frames into send; only the
@@ -133,7 +138,7 @@ func (e *Engine) HandleWS(re *core.RequestEvent) error {
 func (e *Engine) accept(ws *websocket.Conn) {
 	// The HTTP server's read/write deadlines stay on a hijacked connection.
 	_ = ws.NetConn().SetDeadline(time.Time{})
-	ws.SetReadLimit(1 << 20)
+	ws.SetReadLimit(maxMessage)
 
 	// The first message must authenticate.
 	_ = ws.SetReadDeadline(time.Now().Add(30 * time.Second))
@@ -156,7 +161,7 @@ func (e *Engine) accept(ws *websocket.Conn) {
 	_ = ws.SetReadDeadline(time.Time{})
 	c := &conn{id: e.connSeq.Add(1), user: l.user, coll: l.coll, login: l, ws: ws,
 		send: newSendQueue(), subs: map[string]*connSub{}}
-	hello := `{"t":"hello","user":` + jq(c.user) + `,"build":` + jq(e.opts.Build) + `}`
+	hello := `{"t":"hello","user":` + jq(c.user) + `,"build":` + jq(e.opts.Build) + `,"max":` + strconv.Itoa(maxMessage) + `}`
 	if err := ws.WriteMessage(websocket.TextMessage, []byte(hello)); err != nil {
 		ws.Close()
 		return

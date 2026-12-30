@@ -113,7 +113,9 @@ export class Client<S extends AnySchema = AnySchema> {
 
   /**
    * Runs a method. When the promise resolves, the call's effects are already in
-   * the data of all subscriptions. Rejects with an Error that has a `code`.
+   * the data of all subscriptions. Rejects with an Error that has a `code`:
+   * the method's, "closed" or "auth" when the client stops first, or "too_large"
+   * for a call that is larger than one message may be (it is not sent).
    */
   call<M extends MethodName<S>>(name: M, ...args: ArgsParam<MethodArgs<S, M>>): Promise<MethodResult<S, M>>;
 
