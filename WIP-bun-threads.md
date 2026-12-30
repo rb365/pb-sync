@@ -42,10 +42,14 @@ Notes for whoever continues this. The main agent deletes this file on integratio
 
 ## Tables
 
-First look, 1 round, 1 CPU 512 MB, one / readers / writer / both (canary max | HTTP | login | first data):
-burn 1000: 990|994|1000|1001, 953|994|998|1002, 957|13|14|14, 960|10|10|14; slowlists 50: 962|423|1001|1006, 2.5|8|8|68, 943|319|999|1004, 6.5|10|10|41;
-bigloads: 340|207|272|503, 7|10|10|317, 471|199|620|620, 11|11|11|368; sleepAction 2000: under 8 everywhere.
-Idle RSS of the executable, tiny database: 46 MB one thread, about 4.5 MB more per thread.
+All of them: `python3 results-threads/table.py` (stall, memory, cost, rate, checks); 3 rounds are planned, the column n or
+runs says how many there are. The order of what is left: rounds 1 to 3 of stall 1 CPU (with both2), cost, stall 2 CPUs, memory, stall 4 cores and 256 MB
+(`CONFIGS="one both"`), rate (1 CPU). The code is frozen since commit 092b608; the binary was built from it.
+
+After round 1: with readers, slow queries and large loads stall nothing (canary 2 to 25 ms, was 60 to 1,000); with the writer, slow
+methods leave HTTP, logins and first data under 30 ms (was the method's length), and the canary waits as before.
+RSS with 1,000 users: one thread 60 MB, a reader +6, the second +8, the writer +3, both +11.
+Workers with `smol: true` were tried (2 rounds): no less memory, left out. A reader's page cache is 8 MB instead of 32.
 
 Final runs: `cd bench && WORK=... LOCK=... PARTS="stall memory cost" ./threads_run_matrix.sh`, printed by `results-threads/table.py`.
 The lock is shared with two other agents: about one run per 5 to 10 minutes.
