@@ -10,7 +10,8 @@ integration; ideas at the end.
 ## Surprises
 
 - The `--db-*` flags never did anything: PocketBase opens the database before cobra parses the flags.
-  Fixed in `main.go` by parsing them first.
+  Fixed in `main.go` by parsing them first. (Checked on the Go driver with a broken `--db-sync`: the old
+  build runs, the new one refuses it. The C driver still takes only `--db-stmts`.)
 - mattn/go-sqlite3 v1.14.53 has a statement cache (`_stmt_cache_size` in the DSN), off by default. It
   also prepares PocketBase's own statements.
 - `sql.Rows.Scan` cannot store NULL in a `*driver.Value`.
@@ -59,7 +60,7 @@ round, all systems) and stays under 10 minutes.
 
 ## Tests so far
 
-All pass (95 tests on the C driver, 93 on the Go driver, plus package sync), on: default flags; group commit 16 +
+All pass (96 tests on the C driver, 94 on the Go driver, both with package sync), on: default flags; group commit 16 +
 prepare; and everything on. On the C driver also each of direct, thin, checkpoint thread and queued calls.
 The 43 client tests pass with default flags and with everything on.
 
