@@ -84,7 +84,7 @@ for rep in ${REPS:-1 2 3}; do
           rate)    r e3 "$profile" "$p" -exp rate -users 500 -steps "${STEPS:-100,200,400,600,800,1000,1300,1600,2000,2500,3000,3500,4000,5000}";;
           restart*) r e4 "$profile" "$p-${cell#restart}" -exp restart -users "${cell#restart}";;
           day)     r e5 "$profile" "$p" -exp day -users 300 -minutes "${MINUTES:-10}";;
-          soak)    LIMIT=1800 r e6 "$profile" "$p" -exp day -users "${SOAK_USERS:?}" -minutes "${MINUTES:-20}";;
+          soak)    LIMIT=1500 r e6 "$profile" "$p" -exp day -users "${SOAK_USERS:?}" -minutes "${MINUTES:-20}";;
           *) echo "unknown cell $cell"; exit 2;;
         esac
       done

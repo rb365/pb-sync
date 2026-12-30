@@ -105,7 +105,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   Fixed; the run above is the only finished job it hid (looked for logs without a last line).
 
 <!-- tables -->
-## Tables measured so far (20:40 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (20:50 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -243,6 +243,7 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 ```
 m REPS=2 CELLS=day PROFILES=512:0 SYSTEMS="bun"
 m REPS=2 CELLS=day PROFILES=512:0 SYSTEMS="c"
+m REPS=1 SOAK_USERS=300 CELLS=soak PROFILES=512:0 SYSTEMS="c"; sleep 60; m REPS=1 SOAK_USERS=300 CELLS=soak PROFILES=512:0 SYSTEMS="bun"
 ```
 
 <!-- /tables -->
