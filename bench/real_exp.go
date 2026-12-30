@@ -516,6 +516,7 @@ type StepResult struct {
 	Drops    int64     `json:"drops"`
 	Deaths   int       `json:"deaths"`
 	Errors   int       `json:"errors"`
+	Majflt   float64   `json:"major_faults_per_s"`
 	LoadCPU  float64   `json:"loadgen_cores"`
 }
 
@@ -535,7 +536,7 @@ func (r *realRun) nUsers() int {
 func (r *realRun) measure(d time.Duration, fn func()) (s StepResult) {
 	pid := r.srv.alive()
 	cpu, _ := procCPU(pid)
-	self := selfCPU()
+	self, flt := selfCPU(), majorFaults(pid)
 	th := threadCPU(pid)
 	drops, deaths, errs, acked := r.net.drops.Load(), r.nDeaths(), r.nErrs(), r.ackedAll.Load()
 	from := time.Now()
@@ -552,6 +553,7 @@ func (r *realRun) measure(d time.Duration, fn func()) (s StepResult) {
 	if r.srv.alive() == pid && pid != 0 {
 		c2, _ := procCPU(pid)
 		s.CPU = round3((c2 - cpu) / sec)
+		s.Majflt = round3(float64(majorFaults(pid)-flt) / sec)
 		s.Threads = threadDelta(th, threadCPU(pid))
 	}
 	s.LoadCPU = round3((selfCPU() - self) / sec)
@@ -572,8 +574,8 @@ func (r *realRun) measure(d time.Duration, fn func()) (s StepResult) {
 }
 
 func (r *realRun) logStep(what string, s StepResult) {
-	r.logf("%s: users %d rate %d open %d ok=%v %s | rss %.0f cg %.0f MB, cores %.2f (load %.2f), %.0f writes/s, deliver p50 %.1f p95 %.1f max %.0f, health %.0f ms, drops %d deaths %d errors %d",
-		what, s.Users, s.Rate, s.Open, s.OK, s.Why, s.RSS, s.Cgroup, s.CPU, s.LoadCPU, s.Writes, s.Deliver.P50, s.Deliver.P95, s.Deliver.Max, s.HealthMS, s.Drops, s.Deaths, s.Errors)
+	r.logf("%s: users %d rate %d open %d ok=%v %s | rss %.0f cg %.0f MB, cores %.2f (load %.2f), %.0f writes/s, deliver p50 %.1f p95 %.1f max %.0f, health %.0f ms, disk faults %.0f/s, drops %d deaths %d errors %d",
+		what, s.Users, s.Rate, s.Open, s.OK, s.Why, s.RSS, s.Cgroup, s.CPU, s.LoadCPU, s.Writes, s.Deliver.P50, s.Deliver.P95, s.Deliver.Max, s.HealthMS, s.Majflt, s.Drops, s.Deaths, s.Errors)
 }
 
 // afterLimit: what people see at the limit, and whether halving the users helps.
@@ -584,7 +586,8 @@ func (r *realRun) afterLimit(at int, hold time.Duration) map[string]any {
 	time.Sleep(3 * time.Second)
 	err := r.waitLive(r.users, 40*time.Second)
 	a := r.measure(10*time.Second, nil)
-	a.OK = err == nil && a.Deaths == 0 && a.Open >= int64(a.Users) && a.HealthMS >= 0 && a.HealthMS < 100
+	a.OK = err == nil && a.Deaths == 0 && a.Open >= int64(a.Users)*97/100 && // some are reconnecting on purpose
+		a.HealthMS >= 0 && a.HealthMS < 100
 	if err != nil {
 		a.Why = err.Error()
 	}
@@ -743,6 +746,16 @@ func (r *realRun) expRestart() (any, error) {
 		}
 		mu.Unlock()
 	}
+	// The kill comes into a burst, so that calls are on their way.
+	go func() {
+		r.mu.Lock()
+		us := r.users
+		r.mu.Unlock()
+		for i := 0; i < 400; i++ {
+			us[(i*7)%len(us)].write("send", false)
+		}
+	}()
+	time.Sleep(15 * time.Millisecond)
 	r.ledger.mu.Lock()
 	var unanswered, answered int
 	for _, e := range r.ledger.e {
@@ -756,6 +769,7 @@ func (r *realRun) expRestart() (any, error) {
 	killed := time.Now()
 	bytesBefore := r.net.bytes.Load()
 	r.srv.kill()
+	r.killed = killed
 	if err := r.srv.start(); err != nil {
 		return nil, err
 	}

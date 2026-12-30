@@ -116,9 +116,9 @@ def e4():
         g = lambda k: cell([d["data"][k] for d in ds])
         led = lambda k: sum(d["ledger"][k] for d in ds)
         rows.append([u, s, len(ds), g("server_up_s"), g("back_s_p50"), g("back_s_max"), g("canary_calm_s"), g("mb_sent"), g("peak_cores"), g("cpu_s_until_calm"), g("peak_rss_mb"),
-                     g("in_flight_at_kill"), led("writes"), led("acked_missing"), led("twice"), led("unacked_applied"), led("unacked_not_applied"), sum(len(d.get("deaths") or []) for d in ds)])
+                     g("in_flight_at_kill"), led("writes"), led("acked_missing"), led("twice"), led("applied_before_kill_acked_after"), led("applied_after_kill_sent_before"), led("unacked_applied") + led("unacked_not_applied"), sum(len(d.get("deaths") or []) for d in ds)])
     table("E4: kill -9 and start again", ["users", "server", "n", "up s", "users back p50 s", "all back s", "calm s", "MB sent", "peak cores", "CPU s", "peak RSS MB", "calls in flight",
-          "messages checked", "acked but lost", "twice", "unacked applied", "unacked not", "died"], rows)
+          "messages checked", "acked but lost", "twice", "in flight: applied before the kill", "applied after it, when sent again", "never answered", "died"], rows)
 
 def day(part):
     rows = []

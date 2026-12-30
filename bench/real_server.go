@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -118,7 +119,7 @@ func (s *rserver) start() error {
 		s.pid = 0
 		var d *rdeath
 		if !s.stopping {
-			d = &rdeath{At: time.Now(), How: cmd.ProcessState.String(), OOM: s.cgroup() != "" && s.oomKills() > killsBefore, LogTail: tail(s.logPath, 600)}
+			d = &rdeath{At: time.Now(), How: cmd.ProcessState.String(), OOM: s.cgroup() != "" && s.oomKills() > killsBefore, LogTail: jwt.ReplaceAllString(tail(s.logPath, 1200), "TOKEN")}
 			s.Deaths = append(s.Deaths, *d)
 		}
 		s.mu.Unlock()
@@ -184,6 +185,21 @@ func (s *rserver) alive() int {
 }
 
 // rsample is one second of the server's life. Memory in MB.
+// PocketBase prints a link with a login token at its first start.
+var jwt = regexp.MustCompile(`[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}|ey[\w-]{10,}[\w.-]*|[\w-]{40,}`)
+
+// majorFaults is how often the process waited for a page from the disk. Close
+// to a memory limit that is its own program, dropped to make room.
+func majorFaults(pid int) int64 {
+	data, _ := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	f := strings.Fields(string(data[strings.LastIndexByte(string(data), ')')+1:]))
+	if len(f) < 10 {
+		return 0
+	}
+	n, _ := strconv.ParseInt(f[9], 10, 64)
+	return n
+}
+
 type rsample struct {
 	T       float64 `json:"t"`
 	CPU     float64 `json:"cpu"` // cores used since the sample before
@@ -193,6 +209,7 @@ type rsample struct {
 	Threads int     `json:"threads"`
 	Conns   int64   `json:"conns"`
 	FDs     int     `json:"fds,omitempty"`
+	Majflt  int64   `json:"majflt"` // pages read from the disk since the sample before
 	WAL     float64 `json:"wal"`
 	Writes  int     `json:"writes"` // acknowledged in this second
 }
@@ -283,6 +300,7 @@ func (s *rserver) watch(r *realRun, stop, done chan struct{}) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	var lastCPU float64
+	var lastFlt int64
 	lastPid, last := 0, time.Now()
 	cg := s.cgroup()
 	for n := 0; ; n++ {
@@ -292,10 +310,12 @@ func (s *rserver) watch(r *realRun, stop, done chan struct{}) {
 		now := time.Now()
 		sm := rsample{T: round3(now.Sub(r.t0).Seconds()), RSS: mb(p.rss), Anon: mb(p.anon), Threads: p.threads, Conns: r.net.open.Load(),
 			Writes: int(r.acked.Swap(0))}
+		flt := majorFaults(pid)
 		if pid == lastPid && pid != 0 {
+			sm.Majflt = flt - lastFlt
 			sm.CPU = round3((cpu - lastCPU) / now.Sub(last).Seconds())
 		}
-		lastCPU, lastPid, last = cpu, pid, now
+		lastCPU, lastPid, last, lastFlt = cpu, pid, now, flt
 		if cg != "" {
 			sm.Cgroup = mb(cgroupInt(cg, "memory.usage_in_bytes"))
 		}

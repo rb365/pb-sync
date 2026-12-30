@@ -23,6 +23,7 @@ type rwrite struct {
 	kind  string
 	start time.Time
 	want  map[seer]struct{}
+	acked bool
 	busy  string // what nobody else changes until it has arrived
 }
 
@@ -76,6 +77,13 @@ func (w *rws) begin(kind, key, busy string, sees func(s seer, conv string) bool)
 	return x
 }
 
+// done ends a write that everyone has and the server has acknowledged.
+func (w *rws) done(key string, x *rwrite) {
+	if len(x.want) == 0 && x.acked {
+		w.finish(key, x)
+	}
+}
+
 func (w *rws) finish(key string, x *rwrite) {
 	if w.pending[key] == x {
 		delete(w.pending, key)
@@ -103,9 +111,7 @@ func (w *rws) delivered(s seer, key string, at time.Time) {
 	}
 	delete(x.want, s)
 	w.r.lat.add("deliver "+x.kind, at, at.Sub(x.start))
-	if len(x.want) == 0 {
-		w.finish(key, x)
-	}
+	w.done(key, x)
 }
 
 // see and unsee: a subscription is live from now on, or not any more. A write
@@ -136,9 +142,7 @@ func (w *rws) drop(s seer) {
 			delete(x.want, s)
 			w.r.expected.Add(-1)
 			w.r.interrupted.Add(1)
-			if len(x.want) == 0 {
-				w.finish(key, x)
-			}
+			w.done(key, x)
 		}
 	}
 }
@@ -420,7 +424,9 @@ func (u *vuser) write(kind string, wait bool) bool {
 		defer close(answered)
 		if err != nil {
 			w.cancel(key, x)
-			r.fail(method, err)
+			if err != errClosed {
+				r.fail(method, err)
+			}
 			return
 		}
 		r.acked.Add(1)
@@ -429,9 +435,8 @@ func (u *vuser) write(kind string, wait bool) bool {
 		r.lat.add("ack "+kind, at, at.Sub(x.start))
 		onOK(res)
 		w.mu.Lock()
-		if len(x.want) == 0 { // nobody was there to see it
-			w.finish(key, x)
-		}
+		x.acked = true
+		w.done(key, x)
 		w.mu.Unlock()
 	})
 	if wait {

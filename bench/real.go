@@ -61,6 +61,7 @@ type realRun struct {
 	series   []rsample
 	errs     map[string]int
 	errNotes []string
+	killed   time.Time // restart: when
 	down     time.Time // the server is not running since; zero: it runs
 }
 
@@ -176,11 +177,13 @@ func (e *ledgerEntry) acked(at time.Time) {
 
 // LedgerCheck compares the messages and items written with the rows in the database.
 type LedgerCheck struct {
-	Writes       int      `json:"writes"` // messages sent and items added
+	Writes       int      `json:"writes"` // messages sent
 	Acked        int      `json:"acked"`
-	AckedMissing int      `json:"acked_missing"`   // acknowledged but not there: must be 0
-	Twice        int      `json:"twice"`           // there more than once: must be 0
-	UnackedThere int      `json:"unacked_applied"` // applied, though the client never heard
+	AckedMissing int      `json:"acked_missing"`                   // acknowledged but not there: must be 0
+	Twice        int      `json:"twice"`                           // there more than once: must be 0
+	Unheard      int      `json:"applied_before_kill_acked_after"` // the answer was lost, the client sent the call again: must not be there twice
+	Resent       int      `json:"applied_after_kill_sent_before"`  // the call was lost, or its transaction
+	UnackedThere int      `json:"unacked_applied"`                 // applied, though the client never heard
 	UnackedNot   int      `json:"unacked_not_applied"`
 	Sample       []string `json:"sample,omitempty"`
 }
@@ -188,19 +191,21 @@ type LedgerCheck struct {
 func (r *realRun) checkLedger(db *sql.DB) (LedgerCheck, error) {
 	var out LedgerCheck
 	there := map[string]int{}
-	for _, table := range []string{"messages", "items"} {
-		rows, err := db.Query("SELECT text FROM " + table)
+	created := map[string]time.Time{}
+	for _, table := range []string{"messages"} { // items may have been edited or removed since
+		rows, err := db.Query("SELECT text, created FROM " + table)
 		if err != nil {
 			return out, err
 		}
 		for rows.Next() {
-			var t string
-			if err := rows.Scan(&t); err != nil {
+			var t, at string
+			if err := rows.Scan(&t, &at); err != nil {
 				return out, err
 			}
 			fs := strings.Fields(t)
 			if len(fs) > 1 {
 				there[fs[1]]++
+				created[fs[1]], _ = time.Parse("2006-01-02 15:04:05.000Z", at)
 			}
 		}
 		rows.Close()
@@ -212,8 +217,6 @@ func (r *realRun) checkLedger(db *sql.DB) (LedgerCheck, error) {
 		switch e.kind {
 		case "send":
 			key = fmt.Sprint("m", id)
-		case "add": // it may have been edited or removed since: _calls has the count
-			continue
 		default:
 			continue
 		}
@@ -229,6 +232,13 @@ func (r *realRun) checkLedger(db *sql.DB) (LedgerCheck, error) {
 			out.Sample = append(out.Sample, key+" was acknowledged and is not there")
 		case acked:
 			out.Acked++
+			if at := created[key]; !r.killed.IsZero() && e.start.Before(r.killed) && e.ack.After(r.killed) {
+				if at.Before(r.killed) {
+					out.Unheard++
+				} else {
+					out.Resent++
+				}
+			}
 		case n > 0:
 			out.UnackedThere++
 		default:
@@ -567,7 +577,15 @@ func (r *realRun) finish() map[string]any {
 				continue
 			}
 			compared++
-			if d := sameStore(s, fresh); d != "" {
+			d := sameStore(s, fresh)
+			for try := 0; try < 2 && d != ""; try++ { // it may be reconnecting just now
+				time.Sleep(3 * time.Second)
+				fresh = &rsub{query: s.query, args: s.args}
+				if _, err := c.subWait(fresh, 20*time.Second); err == nil {
+					d = sameStore(s, fresh)
+				}
+			}
+			if d != "" {
 				diffs = append(diffs, userID(u.n)+": "+d)
 			}
 		}

@@ -129,8 +129,13 @@ func (c *rclient) reconnect()  { c.setOnline(true) }
 func (c *rclient) close() {
 	c.mu.Lock()
 	c.closed = true
+	left := c.calls
+	c.calls = map[string]*rcall{}
 	c.mu.Unlock()
 	c.setOnline(false)
+	for _, x := range left {
+		x.done(time.Now(), nil, errClosed)
+	}
 }
 
 func (c *rclient) run() {
