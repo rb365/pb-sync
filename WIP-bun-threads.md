@@ -6,7 +6,7 @@ Notes for whoever continues this. The main agent deletes this file on integratio
 
 - [x] code: A readers (`--readers N`), B writer thread (`--writer-thread`), C actions; README written
 - [x] whole `bun test` on the frozen code, 72 pass, 1 skipped (react example): default; readers 2; writer; readers 2 + writer;
-  readers 1 + writer + checkpoint + group commit 32. With 2 socket threads as well: being repeated
+  readers 1 + writer + checkpoint + group commit 32. With 1 reader + writer + 2 socket threads (`PBSYNC_WORKERS=2`): 72 pass as well
 - [x] client protocol tests against the executable, 43 of 43 with each of: no flags; `--readers 1`; `--writer-thread`;
   `--readers 2 --writer-thread`; `--readers 1 --writer-thread --group-commit 32 --checkpoint-thread`
 - [x] deliberate breaks (list below); measurements (3 rounds of each, `results-threads/`); README
