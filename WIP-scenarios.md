@@ -92,8 +92,16 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   and answered nothing (cause 4), with everything sent in the last minutes still on its way. The
   40 users compared were equal to a fresh load.
 
+- **capacity-bun-256m-1cpu rep 2 has no result file and its final checks did not run** (log kept beside the others:
+  `capacity-bun-256m-1cpu-rep2-cut-short.log`). 8,000 users were fine; with 9,000 p95 was 1.3 s; from 17:48:58 the
+  server answered nothing (0 writes/s, 2,000 disk faults/s), also after half of the users had left, until the
+  kernel killed it at 18:00:30, 11.5 minutes later. The 15-minute timeout then ended the run. Round 1 did the same for
+  about 4 minutes. With `--smol` (1 round) and with 2 CPUs (round 1) the kill came sooner and it recovered; 2 CPUs, round 2: slow, not dead.
+- Until 18:50 UTC `real_run_matrix.sh` printed `exit=0` for every run, whatever happened (`$(date)` reset `$?`).
+  Fixed; the run above is the only finished job it hid (looked for logs without a last line).
+
 <!-- tables -->
-## Tables measured so far (18:46 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (18:54 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -135,7 +143,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | 512 MB | active users | **13,000 / 13,000** (404 (399–409) MB, 0.63 (0.62–0.63) cores); then: p95 over 100 ms | **13,000+ / 14,500** (406 (403–409) MB, 0.74 (0.69–0.8) cores); then: p95 over 100 ms |  |
 | 512 MB | writes/s | **3,000** (202 MB, 0.77 cores); then: p95 over 50 ms | **4,000** (193 MB, 0.77 cores); then: p95 over 50 ms |  |
 | 1024 MB | active users | **19,000+ / 19,000+** (597 (567–627) MB, 0.77 (0.76–0.79) cores) | **19,000+ / 19,000+** (608 (581–635) MB, 0.72 (0.71–0.74) cores) |  |
-| 2048 MB | active users | **19,000+** (650 MB, 0.79 cores) | **19,000+** (693 MB, 0.72 cores) |  |
+| 2048 MB | active users | **19,000+** (650 MB, 0.79 cores) | **19,000+ / 19,000+** (622 (552–693) MB, 0.74 (0.72–0.77) cores) |  |
 | 2048 MB | writes/s |  | **3,000** (180 MB, 0.77 cores); then: p95 over 50 ms |  |
 | no limit | active users |  |  | **19,000+** (599 MB, 0.82 cores) |
 
@@ -218,22 +226,21 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 ## Jobs still to run, in order (`m` = `./real_run_matrix.sh` with SKIP=1 under the lock)
 
 ```
-m REPS=2 QUICK=1 CELLS=active STEPS=7000,8000,9000 PROFILES="256:0" SYSTEMS="bun-smol"
-m REPS=1 CELLS=idle STEPS=3000,4000,5000,6000,7000 PROFILES="256:0" SYSTEMS="c-lim"
-m REPS=2 QUICK=1 CELLS=idle STEPS=5000,6000,7000 PROFILES="256:0" SYSTEMS="c"
-m REPS=2 QUICK=1 CELLS=idle STEPS=10000,12000,14000,16000,18000,19000 PROFILES="256:0" SYSTEMS="bun"
-m REPS=2 QUICK=1 CELLS=idle STEPS=11000,12000,13000,14000,15000,16000 PROFILES="512:0" SYSTEMS="c"
-m REPS=1 CELLS=idle STEPS=13000,16000,19000 PROFILES="1024:0" SYSTEMS="c bun"
-m REPS=1 CELLS=rate STEPS=1000,2000,3000,4000,5000,6000 PROFILES="512:0 512:0,1" SYSTEMS="bun-cp"
-m REPS=2 CELLS=rate STEPS=400,800,1000,1300,1600,2000 PROFILES="256:0" SYSTEMS="c c-gc"
-m REPS=2 CELLS=rate STEPS=400,800,1000,1300,1600,2000 PROFILES="512:0" SYSTEMS="c c-gc"
-m REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="256:0" SYSTEMS="bun bun-gc"
-m REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="512:0" SYSTEMS="bun bun-gc"
-m REPS=2 CELLS=rate STEPS=800,1300,1600,2000,2500 PROFILES="512:0,1" SYSTEMS="c c-gc"
-m REPS=2 CELLS=rate STEPS=800,1300,1600,2000,2500 PROFILES="2048:0,1" SYSTEMS="c c-gc"
-m REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="512:0,1" SYSTEMS="bun bun-gc"
-m REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="2048:0,1" SYSTEMS="bun bun-gc"
-m REPS=1 CELLS=active STEPS=3000,4000,5000 PROFILES="256:0" SYSTEMS="c-gogc"
+m LIMIT=590 REPS=1 CELLS=idle STEPS=3000,4000,5000,6000,7000 PROFILES="256:0" SYSTEMS="c-lim"
+m LIMIT=590 REPS=2 QUICK=1 CELLS=idle STEPS=5000,6000,7000 PROFILES="256:0" SYSTEMS="c"
+m LIMIT=590 REPS=2 QUICK=1 CELLS=idle STEPS=10000,12000,14000,16000,18000,19000 PROFILES="256:0" SYSTEMS="bun"
+m LIMIT=590 REPS=2 QUICK=1 CELLS=idle STEPS=11000,12000,13000,14000,15000,16000 PROFILES="512:0" SYSTEMS="c"
+m LIMIT=590 REPS=1 CELLS=idle STEPS=13000,16000,19000 PROFILES="1024:0" SYSTEMS="c bun"
+m LIMIT=590 REPS=1 CELLS=rate STEPS=1000,2000,3000,4000,5000,6000 PROFILES="512:0 512:0,1" SYSTEMS="bun-cp"
+m LIMIT=590 REPS=2 CELLS=rate STEPS=400,800,1000,1300,1600,2000 PROFILES="256:0" SYSTEMS="c c-gc"
+m LIMIT=590 REPS=2 CELLS=rate STEPS=400,800,1000,1300,1600,2000 PROFILES="512:0" SYSTEMS="c c-gc"
+m LIMIT=590 REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="256:0" SYSTEMS="bun bun-gc"
+m LIMIT=590 REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="512:0" SYSTEMS="bun bun-gc"
+m LIMIT=590 REPS=2 CELLS=rate STEPS=800,1300,1600,2000,2500 PROFILES="512:0,1" SYSTEMS="c c-gc"
+m LIMIT=590 REPS=2 CELLS=rate STEPS=800,1300,1600,2000,2500 PROFILES="2048:0,1" SYSTEMS="c c-gc"
+m LIMIT=590 REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="512:0,1" SYSTEMS="bun bun-gc"
+m LIMIT=590 REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="2048:0,1" SYSTEMS="bun bun-gc"
+m LIMIT=590 REPS=1 CELLS=active STEPS=3000,4000,5000 PROFILES="256:0" SYSTEMS="c-gogc"
 m REPS=2 CELLS=foot PROFILES="512:0 0:all" SYSTEMS="bun c"
 m REPS=2 CELLS=day PROFILES=512:0 SYSTEMS="bun"
 m REPS=2 CELLS=day PROFILES=512:0 SYSTEMS="c"

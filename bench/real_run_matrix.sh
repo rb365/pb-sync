@@ -57,7 +57,8 @@ run() { # system rep part profile label-suffix harness-args...
   ${LOCK:+flock "$LOCK"} timeout -k 30 "${LIMIT:-900}" taskset -c "$load" "$BIN/pbsyncbench" real ${QUICK:+-quick} -kind "$kind" -server-bin "$bin" \
     -label "$name$suffix" -rep "$rep" -cpus "$cpus" -mem "$mem" -serve "$flags ${SERVE:-}" -env "$env" -out "$OUT/$part" -work "$WORK" "$@" \
     > "$WORK/$part-$name$suffix-$rep.log" 2>&1
-  echo "$(date +%T) $part $name$suffix rep $rep exit=$? | $(grep -E '^[0-9:.]+ deliver|^real:' "$WORK/$part-$name$suffix-$rep.log" | cut -c14-400)"
+  local code=$? # before anything else runs: $(date) below would reset it
+  echo "$(date +%T) $part $name$suffix rep $rep exit=$code | $(grep -E '^[0-9:.]+ deliver|^real:' "$WORK/$part-$name$suffix-$rep.log" | cut -c14-400)"
 }
 
 SLOW="burn:50,burn:200,burn:1000,sleep:300,sleep:2000,slowlist:200,slowlists:50"
