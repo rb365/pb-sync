@@ -59,16 +59,20 @@ type Config struct {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: pbsyncbench run|summarize ...")
+		fmt.Fprintln(os.Stderr, "usage: pbsyncbench run|real|summarize ...")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
 	case "run":
 		runCmdMain(os.Args[2:])
+	case "real": // the real-life scenarios (real.go)
+		realMain(os.Args[2:])
+	case "real-canary": // started by them
+		canaryMain(os.Args[2:])
 	case "summarize":
 		summarizeMain(os.Args[2:])
 	default:
-		fmt.Fprintln(os.Stderr, "usage: pbsyncbench run|summarize ...")
+		fmt.Fprintln(os.Stderr, "usage: pbsyncbench run|real|summarize ...")
 		os.Exit(2)
 	}
 }

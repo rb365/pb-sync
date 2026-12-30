@@ -68,10 +68,7 @@ func main() {
 		if err := e.Next(); err != nil {
 			return err
 		}
-		if err := ensureSchema(e.App); err != nil {
-			return err
-		}
-		return ensureBenchSchema(e.App)
+		return ensureSchema(e.App)
 	})
 
 	var seedA, seedC, seedM int
@@ -211,7 +208,9 @@ func setup(app core.App, r *router.Router[*core.RequestEvent], syncFlag string, 
 	}
 	eng := pbsync.New(app, opts)
 	registerDemo(eng)
-	registerBench(eng)
+	if err := registerBench(app, eng); err != nil {
+		return nil, err
+	}
 	if err := eng.Start(); err != nil {
 		return nil, err
 	}

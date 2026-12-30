@@ -49,7 +49,7 @@ func newTestServer(t *testing.T, opts pbsync.Options, agents, convs, msgs int, e
 	if err := app.Bootstrap(); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(ensureSchema(app), ensureBenchSchema(app)); err != nil {
+	if err := ensureSchema(app); err != nil {
 		t.Fatal(err)
 	}
 	if err := errors.Join(seed(app, agents, convs, msgs), seedBench(app)); err != nil {
@@ -68,7 +68,9 @@ func newTestServer(t *testing.T, opts pbsync.Options, agents, convs, msgs int, e
 	}
 	eng := pbsync.New(app, opts)
 	registerDemo(eng)
-	registerBench(eng)
+	if err := registerBench(app, eng); err != nil {
+		t.Fatal(err)
+	}
 	// The engine's presence tests use the demo's presence with states of their
 	// own (strings, numbers, 100 kB). TestDemoPresenceState covers the real one.
 	conversationPresence(eng).UncheckedState()

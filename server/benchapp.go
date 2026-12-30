@@ -97,10 +97,9 @@ func (a BulkAddArgs) Validate() error {
 	return nil
 }
 
+// ensureBenchSchema creates the collection. (Not at bootstrap, as ensureSchema:
+// PocketBase bootstraps before the flags are parsed.)
 func ensureBenchSchema(app core.App) error {
-	if !bench.on {
-		return nil
-	}
 	if c, _ := app.FindCollectionByNameOrId("items"); c != nil {
 		return nil
 	}
@@ -127,6 +126,9 @@ func ensureBenchSchema(app core.App) error {
 func seedBench(app core.App) error {
 	if !bench.on {
 		return nil
+	}
+	if err := ensureBenchSchema(app); err != nil {
+		return err
 	}
 	now := seedNow().UTC().Format(types.DefaultDateLayout)
 	err := app.RunInTransaction(func(tx core.App) error {
@@ -187,9 +189,13 @@ func burn(d time.Duration) {
 
 var burnSink uint64 = 1
 
-func registerBench(eng *pbsync.Engine) {
+// registerBench adds the bench app to an engine that has not been started.
+func registerBench(app core.App, eng *pbsync.Engine) error {
 	if !bench.on {
-		return
+		return nil
+	}
+	if err := ensureBenchSchema(app); err != nil {
+		return err
 	}
 	list := func(c *pbsync.QueryCtx, workspace string, limit int) (*pbsync.Node, error) {
 		if !c.HasRole(workspace, "agent", "admin") {
@@ -310,4 +316,5 @@ func registerBench(eng *pbsync.Engine) {
 	}
 	slow("bench.burn", burn)
 	slow("bench.sleep", time.Sleep)
+	return nil
 }
