@@ -93,14 +93,14 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   40 users compared were equal to a fresh load.
 
 <!-- tables -->
-## Tables measured so far (17:10 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (17:48 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
 | memory |  | 1 CPU | 2 CPUs | 4 CPUs, shared with the load |
 |---|---|---|---|---|
 | 256 MB | idle users | **6,000** (237 MB, 0.04 cores); then: the server died |  |  |
-| 256 MB | active users | **4,000** (229 MB, 0.45 cores); then: the server died | **4,000** (232 MB, 0.6 cores); then: the server died |  |
+| 256 MB | active users | **4,000 / 4,000** (228 (228–229) MB, 0.49 (0.45–0.53) cores); then: the server died | **4,000 / 4,000** (231 (230–232) MB, 0.64 (0.6–0.68) cores); then: the server died |  |
 | 256 MB | writes/s | **600** (91.8 MB, 0.82 cores); then: p95 over 50 ms |  |  |
 | 512 MB | idle users | **13,000+** (454 MB, 0.12 cores) |  |  |
 | 512 MB | active users | **7,000** (402 MB, 0.7 cores); then: p95 over 100 ms | **9,000** (489 MB, 1.13 cores); then: the server died |  |
@@ -155,12 +155,20 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 
 | server |  | queries open | rep | users | RSS | without file pages |
 |---|---|---|---|---|---|---|
+| bun | one user per workspace | 0 | 1 | 0 to 1,000 | 9.11 | 6.24 |
+| bun | one user per workspace | 0 | 1 | 1,000 to 1,900 | 5.08 | 4.87 |
+| bun | one user per workspace | 2 | 1 | 0 to 1,000 | 120 | 113 |
+| bun | one user per workspace | 2 | 1 | 1,000 to 1,900 | 78.4 | 78.4 |
 | bun | ten users per workspace | 0 | 1 | 0 to 1,000 | 6.31 | 3.38 |
 | bun | ten users per workspace | 0 | 1 | 1,000 to 3,000 | 1.78 | 1.67 |
 | bun | ten users per workspace | 1 | 1 | 0 to 1,000 | 19.6 | 15.7 |
 | bun | ten users per workspace | 1 | 1 | 1,000 to 3,000 | 9.86 | 8.62 |
 | bun | ten users per workspace | 2 | 1 | 0 to 1,000 | 24.5 | 18.4 |
 | bun | ten users per workspace | 2 | 1 | 1,000 to 3,000 | 12.9 | 12.7 |
+| c | one user per workspace | 0 | 1 | 0 to 1,000 | 27.8 | 27.4 |
+| c | one user per workspace | 0 | 1 | 1,000 to 1,900 | 24.1 | 24.0 |
+| c | one user per workspace | 2 | 1 | 0 to 1,000 | 117 | 117 |
+| c | one user per workspace | 2 | 1 | 1,000 to 1,900 | 86.4 | 86.3 |
 | c | ten users per workspace | 0 | 1 | 0 to 1,000 | 24.1 | 23.4 |
 | c | ten users per workspace | 0 | 1 | 1,000 to 3,000 | 22.7 | 22.6 |
 | c | ten users per workspace | 1 | 1 | 0 to 1,000 | 34.9 | 34.2 |
@@ -173,18 +181,22 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | server | machine | n | start ms | 0 | 100 | 1,000 | 5,000 | 5 s after | 60 s after | cgroup at 5,000 | connect 4,000 s | cores idle at 5,000 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | c | 512 MB, 1 CPU | 1 | 117 | 30.4 | 35.7 | 65.4 | 202 | 202 | 202 | 250 | 8.02 | 0.01 |
-| c | no limit, 4 CPUs | 4 | 110 (108–118) | 30.8 | 37.4 | 66.8 (54.2–68.9) | 195 | 130 (98.6–198) | 130 (98.6–198) |  | 8 | 0.01 |
+| c | no limit, 4 CPUs | 6 | 110 (106–118) | 30.8 | 37.4 | 66.8 (54.2–145) | 195 | 130 (79.2–223) | 130 (79.2–223) |  | 8 | 0.01 |
 | bun | 512 MB, 1 CPU | 1 | 112 | 33.2 | 43.2 | 58.1 | 115 | 107 | 105 | 153 | 8.01 | 0.01 |
-| bun | no limit, 4 CPUs | 4 | 105 (95.1–113) | 35.8 | 43.8 | 56.9 (41.9–59.5) | 114 | 76.0 (44.1–111) | 74.7 (43.4–105) |  | 8 | 0.01 |
+| bun | no limit, 4 CPUs | 6 | 98.6 (77.2–113) | 35.8 | 43.8 | 56.9 (41.9–153) | 114 | 76.0 (44.1–221) | 74.7 (43.4–222) |  | 8 | 0.01 |
 
 ### E4: kill -9 and start again
 
 | users | server | n | up s | users back p50 s | all back s | calm s | MB sent | peak cores | CPU s | peak RSS MB | calls in flight | messages checked | acked but lost | twice | in flight: applied before the kill | applied after it, when sent again | never answered | died |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1000 | c | 2 | 0.09 (0.09–0.1) | 1.16 (1.03–1.28) | 3.17 (2.97–3.37) | 3.19 (2.99–3.38) | 16.2 (15.8–16.5) | 0.7 (0.49–0.9) | 0.82 (0.63–1.02) | 115 (115–116) | 401 (399–403) | 3411 | 0 | 0 | 29 | 769 | 0 | 0 |
+| 1000 | c-gc | 1 | 0.1 | 1.32 | 3.84 | 3.84 | 16.9 | 0.55 | 0.88 | 113 | 401 | 1735 | 0 | 0 | 17 | 381 | 0 | 0 |
 | 1000 | bun | 2 | 0.05 (0.05–0.05) | 0.5 (0.5–0.51) | 2.76 (2.65–2.88) | 2.77 (2.65–2.89) | 16.6 (16.4–16.7) | 0.29 (0.14–0.43) | 0.36 (0.22–0.51) | 87.9 (84.7–91.2) | 390 (383–396) | 3345 | 0 | 0 | 151 | 626 | 0 | 0 |
+| 1000 | bun-gc | 1 | 0.07 | 0.7 | 3.32 | 3.32 | 16.9 | 0.13 | 0.23 | 86.7 | 340 | 1713 | 0 | 0 | 0 | 338 | 0 | 0 |
 | 3000 | c | 2 | 0.13 (0.13–0.14) | 3.2 (3.15–3.25) | 5.93 (5.91–5.96) | 5.94 (5.91–5.96) | 48.4 (48.1–48.8) | 1 (0.99–1) | 3.43 (3.33–3.53) | 252 (234–270) | 414 (407–422) | 7579 | 0 | 0 | 8 | 806 | 0 | 0 |
+| 3000 | c-gc | 1 | 0.12 | 3.08 | 5.89 | 5.89 | 48.1 | 0.99 | 3.49 | 267 | 405 | 3777 | 0 | 0 | 0 | 400 | 0 | 0 |
 | 3000 | bun | 2 | 0.12 (0.07–0.17) | 0.96 (0.77–1.14) | 4.07 (4.04–4.09) | 4.08 (4.06–4.11) | 48.0 (47.9–48.2) | 0.73 (0.66–0.8) | 1.37 (1.26–1.47) | 141 (132–150) | 396 (389–403) | 7331 | 0 | 0 | 113 | 668 | 0 | 0 |
+| 3000 | bun-gc | 1 | 0.09 | 0.96 | 2.98 | 2.99 | 47.6 | 0.72 | 0.96 | 138 | 357 | 3509 | 0 | 0 | 32 | 324 | 0 | 0 |
 
 ### E5
 
@@ -205,9 +217,6 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 ## Jobs still to run, in order (`m` = `./real_run_matrix.sh` with SKIP=1 under the lock)
 
 ```
-m REPS=2 QUICK=1 CELLS=active STEPS=3000,4000,5000 PROFILES="256:0 256:0,1" SYSTEMS="c"
-m REPS=2 QUICK=1 CELLS=active STEPS=7000,8000,9000 PROFILES="256:0 256:0,1" SYSTEMS="bun"
-m REPS=2 QUICK=1 CELLS=active STEPS=6000,7000,8000,9000 PROFILES="512:0" SYSTEMS="c c-gc"
 m REPS=2 QUICK=1 CELLS=active STEPS=11000,13000,14500,16000 PROFILES="512:0 512:0,1" SYSTEMS="bun"
 m REPS=2 QUICK=1 CELLS=active STEPS=7000,9000,11000 PROFILES="512:0,1" SYSTEMS="c"
 m REPS=2 QUICK=1 CELLS=active STEPS=7000,8000,9000,11000 PROFILES="1024:0" SYSTEMS="c"
