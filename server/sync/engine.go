@@ -38,6 +38,7 @@ type Options struct {
 	NoIndex      bool                                 // give every log entry to every subscription instead of routing it (for comparison)
 	GroupCommit  int                                  // >1: run up to this many waiting method calls in one transaction (writer.go); default off
 	Timing       bool                                 // record where the write path and the loop spend time (Engine.Timing)
+	SendWait     time.Duration                        // under load, wait this long at most before an iteration for the frames of the last one to be sent; default 0
 	LoopDelay    time.Duration                        // start an iteration at most this often after a wake-up (batches writes); default 0
 	PrepareStmts bool                                 // prepare the engine's statements once per write transaction (direct.go dbxStmts)
 	Direct       bool                                 // run the engine's statements on the driver, prepared for the life of the connection (direct.go); needs WrapDriver
@@ -169,6 +170,7 @@ type Engine struct {
 
 	presence *presence // in-memory rooms, with a lock of their own
 
+	unsent  unsent // frames on their way to the sockets
 	wake    chan struct{}
 	stop    chan struct{}
 	done    chan struct{}
@@ -261,7 +263,7 @@ func New(app core.App, opts Options) *Engine {
 	e := &Engine{
 		app: app, opts: opts,
 		queries: map[string]*queryReg{}, methods: map[string]*methodReg{},
-		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
+		wake: make(chan struct{}, 1), unsent: unsent{fewer: make(chan struct{}, 1)}, stop: make(chan struct{}), done: make(chan struct{}),
 		subs: map[string]*sub{}, ix: newIndex(), idle: map[*sub]struct{}{}, conns: map[uint64]*conn{}, roleSeq: map[string]uint64{},
 		floor: -1, lookups: newLoopLookups(),
 	}

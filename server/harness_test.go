@@ -672,6 +672,9 @@ func writePathOptions(t *testing.T, opts pbsync.Options) pbsync.Options {
 	if n, _ := strconv.Atoi(os.Getenv("PBSYNC_TEST_QUEUE_CALLS")); n > 0 {
 		opts.QueueCalls = n
 	}
+	if os.Getenv("PBSYNC_TEST_SEND_WAIT") == "1" {
+		opts.SendWait = 4 * time.Millisecond
+	}
 	opts.Direct = opts.Direct || os.Getenv("PBSYNC_TEST_DIRECT") == "1"
 	opts.Checkpoint = opts.Checkpoint || os.Getenv("PBSYNC_TEST_CHECKPOINT") == "1"
 	if os.Getenv("PBSYNC_TEST_THIN") == "1" {

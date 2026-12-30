@@ -54,6 +54,7 @@ func main() {
 	flags.IntVar(&opts.GroupCommit, "group-commit", 0, "serve: >1 = run up to this many waiting method calls in one transaction")
 	flags.BoolVar(&opts.Timing, "timing", false, "serve: record write-path and loop timings (served with --pprof at /debug/pbsync/timing)")
 	flags.DurationVar(&opts.LoopDelay, "loop-delay", 0, "serve: start a loop iteration at most this often after a wake-up, e.g. 2ms (batches writes into fewer iterations and frames)")
+	flags.DurationVar(&opts.SendWait, "send-wait", 0, "serve: before a loop iteration, wait at most this long until the frames of the last one are sent, e.g. 4ms (fewer and fuller frames under load, no wait otherwise)")
 	flags.BoolVar(&opts.PrepareStmts, "prepare", false, "serve: with --direct=false, prepare the engine's statements once per write transaction; pays off with --group-commit")
 	flags.BoolVar(&opts.Direct, "direct", true, "serve: run the engine's statements on the SQLite driver, prepared for the life of the connection; false = through PocketBase's dbx")
 	flags.BoolVar(&thinMethods, "thin", false, "serve: the demo's methods use the thin record API (sync/thin.go) instead of PocketBase's records")

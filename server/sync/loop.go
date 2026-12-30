@@ -121,6 +121,7 @@ func (e *Engine) loop() {
 			if wait := e.opts.LoopDelay - time.Since(last); wait > 0 {
 				time.Sleep(wait)
 			}
+			e.unsent.wait(e.opts.SendWait)
 		case <-tick:
 		case <-sweep.C:
 			e.sweep = true
@@ -373,6 +374,7 @@ func (e *Engine) iterate() error {
 	}
 
 	// 5. One frame per connection.
+	e.unsent.mark(len(out))
 	for c, f := range out {
 		if c.closed {
 			continue
