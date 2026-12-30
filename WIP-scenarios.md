@@ -105,7 +105,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   Fixed; the run above is the only finished job it hid (looked for logs without a last line).
 
 <!-- tables -->
-## Tables measured so far (20:21 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (20:30 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -120,7 +120,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | 1024 MB | idle users | **19,000+** (618 MB, 0.1 cores) |  |  |
 | 1024 MB | active users | **7,000 / 7,000** (373 (372–374) MB, 0.74 (0.69–0.8) cores); then: p95 over 100 ms | **11,000 / 11,000** (583 (577–590) MB, 1.32 (1.26–1.37) cores); then: p95 over 100 ms |  |
 | 2048 MB | active users | **7,000** (373 MB, 0.75 cores); then: p95 over 100 ms | **11,000 / 11,000** (590 (582–598) MB, 1.32 (1.3–1.35) cores); then: p95 over 100 ms |  |
-| 2048 MB | writes/s |  | **1,300** (150 MB, 1.29 cores); then: p95 over 50 ms |  |
+| 2048 MB | writes/s |  | **1,300 / 800** (114 (78.3–150) MB, 1.19 (1.09–1.29) cores); then: p95 over 50 ms |  |
 | no limit | active users |  |  | **13,000** (708 MB, 1.79 cores); then: p95 over 100 ms |
 
 ### Grid: c-gc
@@ -129,8 +129,8 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 |---|---|---|---|---|
 | 256 MB | writes/s | **1,000** (104 MB, 0.81 cores); then: p95 over 50 ms |  |  |
 | 512 MB | active users | **7,000** (379 MB, 0.75 cores); then: p95 over 100 ms |  |  |
-| 512 MB | writes/s | **1,000 / 1,300** (129 (123–134) MB, 0.88 (0.85–0.91) cores); then: p95 over 50 ms | **2,000** (158 MB, 1.35 cores); then: p95 over 50 ms |  |
-| 2048 MB | writes/s |  | **2,000** (156 MB, 1.3 cores); then: p95 over 50 ms |  |
+| 512 MB | writes/s | **1,000 / 1,300** (129 (123–134) MB, 0.88 (0.85–0.91) cores); then: p95 over 50 ms | **2,000 / 2,000** (157 (156–158) MB, 1.38 (1.35–1.4) cores); then: p95 over 50 ms |  |
+| 2048 MB | writes/s |  | **2,000 / 2,000** (156 (155–156) MB, 1.37 (1.3–1.45) cores); then: p95 over 50 ms |  |
 
 ### Grid: c-lim
 
@@ -241,8 +241,6 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 ## Jobs still to run, in order (`m` = `./real_run_matrix.sh` with SKIP=1 under the lock)
 
 ```
-m LIMIT=590 REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="512:0,1" SYSTEMS="bun bun-gc"
-m LIMIT=590 REPS=2 CELLS=rate STEPS=1000,2000,2500,3000,3500,4000,5000 PROFILES="2048:0,1" SYSTEMS="bun bun-gc"
 m LIMIT=590 REPS=1 CELLS=active STEPS=3000,4000,5000 PROFILES="256:0" SYSTEMS="c-gogc"
 m REPS=2 CELLS=foot PROFILES="512:0 0:all" SYSTEMS="bun c"
 m REPS=2 CELLS=day PROFILES=512:0 SYSTEMS="bun"
