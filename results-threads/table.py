@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tables of bench/threads_run_matrix.sh: table.py [stall|memory|cost|checks ...] [--dir folder]
+"""Tables of bench/threads_run_matrix.sh: table.py [stall|memory|cost|rate|checks ...] [--dir folder]
 Medians with (lowest–highest)."""
 import glob, json, os, statistics as st, sys
 
@@ -86,6 +86,20 @@ def cost():
                          cell([d["load"]["seconds"] for d in ds], two), cell([d["server_cpu_s"] for d in ds], two), cell([d["rss_idle_bytes"]["total"] / 1e6 for d in ds]), cell([d["rss_hwm_bytes"]["total"] / 1e6 for d in ds]), bad])
         table(c, ["threads", "runs", "writes/s", "p50 ms", "p95 ms", "load s", "CPU s", "idle MB", "peak MB", "bad"], rows)
 
+def rate():
+    for p, ds in sorted(by(load("e3"), "profile").items()):
+        steps, top = {}, {}
+        for d in ds:
+            good = [s["rate"] for s in d["data"]["steps"] if s["ok"]]
+            top.setdefault(d["cfg"], []).append(max(good, default=0))
+            for s in d["data"]["steps"]:
+                steps.setdefault((s["rate"], d["cfg"]), []).append(s)
+        two = lambda v: f"{v:.2f}"
+        rows = [[f"{r:,}", cfg, len(ss), cell([s["cores"] for s in ss], two), cell([s["deliver_ms"]["p50"] for s in ss], two), cell([s["deliver_ms"]["p95"] for s in ss]),
+                 cell([s["deliver_ms"]["p99"] for s in ss]), cell([s["rss_mb"] for s in ss]), sum(s["ok"] for s in ss)] for (r, cfg), ss in sorted(steps.items(), key=lambda x: (x[0][0], rank(x[0][1])))]
+        table(f"500 users, writes at a fixed rate, {p[0] if isinstance(p, tuple) else p}; latency write to delivery", ["writes/s", "threads", "runs", "CPU cores used", "p50 ms", "p95 ms", "p99 ms", "RSS MB", "kept up"], rows)
+        print("\nHighest rate kept up with (p95 under 50 ms): " + "; ".join(f"{c} {cell(v)}" for c, v in sorted(top.items(), key=lambda x: rank(x[0]))))
+
 def checks():
     rows = []
     for part in ("e1", "e2"):
@@ -97,4 +111,4 @@ def checks():
     table("Correctness", ["", "threads", "machine", "runs", "deliveries owed", "missing", "misdirected", "failed calls", "subscriptions compared", "different", "server died", "acked but lost", "twice"], rows)
 
 for name in args or ["stall", "memory", "cost", "checks"]:
-    {"stall": stall, "memory": memory, "cost": cost, "checks": checks}[name]()
+    {"stall": stall, "memory": memory, "cost": cost, "rate": rate, "checks": checks}[name]()
