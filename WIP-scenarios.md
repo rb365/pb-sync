@@ -105,7 +105,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   Fixed; the run above is the only finished job it hid (looked for logs without a last line).
 
 <!-- tables -->
-## Tables measured so far (21:00 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (21:10 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -211,9 +211,9 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | server | machine | n | start ms | 0 | 100 | 1,000 | 5,000 | 5 s after | 60 s after | cgroup at 5,000 | connect 4,000 s | cores idle at 5,000 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | c | 512 MB, 1 CPU | 2 | 125 (117–134) | 30.3 (30.2–30.4) | 35.5 (35.4–35.7) | 65.6 (65.4–65.8) | 204 (202–206) | 204 (202–206) | 204 (202–206) | 252 (250–255) | 8.02 (8.02–8.02) | 0.01 (0.01–0.01) |
-| c | no limit, 4 CPUs | 6 | 110 (106–118) | 30.8 | 37.4 | 66.8 (54.2–145) | 195 | 130 (79.2–223) | 130 (79.2–223) |  | 8 | 0.01 |
+| c | no limit, 4 CPUs | 7 | 108 (102–118) | 30.8 (30.8–30.8) | 37.6 (37.4–37.7) | 67.2 (54.2–145) | 198 (195–200) | 137 (79.2–223) | 137 (79.2–223) |  | 8 (8–8) | 0.01 (0.01–0.01) |
 | bun | 512 MB, 1 CPU | 2 | 127 (112–143) | 34.2 (33.2–35.2) | 43.2 (43.2–43.2) | 58.2 (58.1–58.3) | 114 (114–115) | 108 (107–110) | 105 (104–105) | 152 (151–153) | 8 (8–8.01) | 0 (0–0.01) |
-| bun | no limit, 4 CPUs | 6 | 98.6 (77.2–113) | 35.8 | 43.8 | 56.9 (41.9–153) | 114 | 76.0 (44.1–221) | 74.7 (43.4–222) |  | 8 | 0.01 |
+| bun | no limit, 4 CPUs | 7 | 101 (77.2–116) | 35.7 (35.6–35.8) | 43.8 (43.7–43.8) | 59.0 (41.9–153) | 115 (114–115) | 82.9 (44.1–221) | 79.9 (43.4–222) |  | 8 | 0 (0–0.01) |
 
 ### E4: kill -9 and start again
 
@@ -247,7 +247,6 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 ## Jobs still to run, in order (`m` = `./real_run_matrix.sh` with SKIP=1 under the lock)
 
 ```
-m REPS=2 CELLS=day PROFILES=512:0 SYSTEMS="c"
 m REPS=1 SOAK_USERS=300 CELLS=soak PROFILES=512:0 SYSTEMS="c"; sleep 60; m REPS=1 SOAK_USERS=300 CELLS=soak PROFILES=512:0 SYSTEMS="bun"
 ```
 
