@@ -93,7 +93,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   40 users compared were equal to a fresh load.
 
 <!-- tables -->
-## Tables measured so far (18:37 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (18:46 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -134,7 +134,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | 512 MB | idle users | **19,000+** (253 MB, 0 cores) |  |  |
 | 512 MB | active users | **13,000 / 13,000** (404 (399–409) MB, 0.63 (0.62–0.63) cores); then: p95 over 100 ms | **13,000+ / 14,500** (406 (403–409) MB, 0.74 (0.69–0.8) cores); then: p95 over 100 ms |  |
 | 512 MB | writes/s | **3,000** (202 MB, 0.77 cores); then: p95 over 50 ms | **4,000** (193 MB, 0.77 cores); then: p95 over 50 ms |  |
-| 1024 MB | active users | **19,000+** (627 MB, 0.79 cores) | **19,000+** (635 MB, 0.74 cores) |  |
+| 1024 MB | active users | **19,000+ / 19,000+** (597 (567–627) MB, 0.77 (0.76–0.79) cores) | **19,000+ / 19,000+** (608 (581–635) MB, 0.72 (0.71–0.74) cores) |  |
 | 2048 MB | active users | **19,000+** (650 MB, 0.79 cores) | **19,000+** (693 MB, 0.72 cores) |  |
 | 2048 MB | writes/s |  | **3,000** (180 MB, 0.77 cores); then: p95 over 50 ms |  |
 | no limit | active users |  |  | **19,000+** (599 MB, 0.82 cores) |
@@ -218,8 +218,6 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 ## Jobs still to run, in order (`m` = `./real_run_matrix.sh` with SKIP=1 under the lock)
 
 ```
-m REPS=2 QUICK=1 CELLS=active STEPS=16000,19000 PROFILES="2048:0,1" SYSTEMS="bun"
-m REPS=2 QUICK=1 CELLS=active STEPS=3000,4000,5000 PROFILES="256:0" SYSTEMS="c-lim"
 m REPS=2 QUICK=1 CELLS=active STEPS=7000,8000,9000 PROFILES="256:0" SYSTEMS="bun-smol"
 m REPS=1 CELLS=idle STEPS=3000,4000,5000,6000,7000 PROFILES="256:0" SYSTEMS="c-lim"
 m REPS=2 QUICK=1 CELLS=idle STEPS=5000,6000,7000 PROFILES="256:0" SYSTEMS="c"
