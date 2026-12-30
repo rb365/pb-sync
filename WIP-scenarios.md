@@ -68,5 +68,18 @@ at 256 MB; 7,000 faults/s, no recovery with half the users either). *Proposed*: 
 connections (HTTP 503) above about 85% of the cgroup's limit, on both servers; GOMEMLIMIT for Go
 (being measured).
 
+## Correctness findings
+- `rate-bun-gc-512m-1cpu-rep1`: 20 of 1.9 million deliveries missing, 2 messages to 10 inboxes each. **Not a
+  fault of the server**: an inbox shows a conversation's last message by (created, id); a message
+  that gets the same millisecond as the one before it and a smaller id is never the last
+  (BACKLOG item 14 has the ordering rule). The harness now looks in the database for such a twin and reports
+  `missing_not_owed`. Three repeats at 3,000-3,500 writes/s (`results-real/ties/`): 30, 30 and 80 missing,
+  all 140 explained this way.
+- `capacity-bun-256m-1cpu-rep1`: 85,635 missing. The run ended while the server was at its memory limit
+  and answered nothing (cause 4), with everything sent in the last minutes still on its way. The
+  40 users compared were equal to a fresh load.
+
 ## Plan
-G1 grid round 1 is running, then foot, then the rest, then round 2, E1 rounds 2-3, restart, day, soak.
+Jobs are lines of a scratch file run by several workers, each line under one hold of the lock; `ls results-real/*`
+shows what is done (SKIP=1 leaves those out). Order: grid round 1, foot, E1 rounds 2 and 3 (cell `all`), restart, day,
+soak; then round 2 of the grid with QUICK=1.
