@@ -110,5 +110,5 @@ def checks():
                          t(lambda d: (d.get("ledger") or {}).get("acked_missing", 0)), t(lambda d: (d.get("ledger") or {}).get("twice", 0))])
     table("Correctness", ["", "threads", "machine", "runs", "deliveries owed", "missing", "misdirected", "failed calls", "subscriptions compared", "different", "server died", "acked but lost", "twice"], rows)
 
-for name in args or ["stall", "memory", "cost", "checks"]:
+for name in args or ["stall", "memory", "cost", "rate", "checks"]:
     {"stall": stall, "memory": memory, "cost": cost, "rate": rate, "checks": checks}[name]()
