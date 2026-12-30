@@ -74,3 +74,14 @@ transaction not run again, slot not given back, log never written from the start
 `python3 results-thin/table.py steps`: before 1,326 writes/s and 23.1 s CPU; prepared and direct 1,952
 and 14.6; + thin 3,202 and 8.5; + checkpoint thread 3,916 and 8.4; + `--loop-delay 1ms` 6,588 and 5.4;
 Bun with checkpoint thread 6,996 and 3.5.
+
+## Loop pacing (all steps on, 2 rounds, median)
+
+| | shared-s4 writes/s, CPU s | iso-s4 | iso-s4-gc | iso-s1-gc p50, p95 ms |
+|---|---|---|---|---|
+| none | 761, 4.5 | 3,434, 9.7 | 7,919, 4.1 | 0.67, 1.07 |
+| --loop-delay 1ms | 820, 4.2 | 5,915, 6.0 | 7,696, 4.2 | 1.73, 2.38 |
+| --send-wait 4ms | 894, 3.8 | 3,880, 8.9 | 8,564, 4.0 | 0.69, 1.08 |
+
+A shared list is where Bun stays ahead (1,574): per frame both cost 7-8 µs, but Bun's single thread
+puts more writes in each frame (152,834 frames for 2,000 writes; Go about 600,000, estimated from its iterations per second).

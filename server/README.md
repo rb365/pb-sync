@@ -15,7 +15,8 @@ All flags are for `serve`; `--help` lists the rest.
 | `--group-commit N` | 0 | Up to N waiting method calls share one transaction. Each has a savepoint: one that fails takes back only its own writes. |
 | `--queue-calls N` | 0 | With `--group-commit`: one connection may have N calls waiting, instead of one. They run in the order they were sent. |
 | `--checkpoint-thread` | off | WAL checkpoints on their own connection instead of inside a commit. The log can grow to about 70 MB under load. |
-| `--loop-delay D` | 0 | The sync loop starts at most once per D (try `1ms`). A write after a pause is not delayed; under load one read and one frame carry several writes. |
+| `--send-wait D` | 0 | Under load the sync loop waits, at most D (try `4ms`), until most frames of its last iteration are sent; then one frame carries several writes. No wait otherwise. |
+| `--loop-delay D` | 0 | The sync loop starts at most once per D. Much more throughput without group commit, but at a steady 800 writes/s `1ms` made a delivery 1 ms slower. |
 | `--thin` | off | The demo's methods use the thin record API instead of PocketBase's records. |
 | `--prepare` | off | Only matters with `--direct=false`: statements are prepared once per transaction. |
 | `--no-savepoints` | off | For comparison: a failed call has its whole batch run again. |
