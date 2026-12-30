@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	gosync "sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -135,8 +136,27 @@ func TestBatchBrokenTransaction(t *testing.T) {
 			_, err := c.App.DB().NewQuery("ROLLBACK").Execute()
 			return nil, errors.Join(err, errors.New("broken"))
 		})
+		eng.Method("test.saveFail", func(c *pbsync.MethodCtx, _ pbsync.Args) (any, error) {
+			col, err := c.App.FindCachedCollectionByNameOrId("messages")
+			if err != nil {
+				return nil, err
+			}
+			m := core.NewRecord(col)
+			m.Load(map[string]any{"conversation": cid(1), "author": c.User, "text": "saved and failed"})
+			if err := c.App.Save(m); err != nil {
+				return nil, err
+			}
+			return nil, pbsync.BadRequest("failed on purpose")
+		})
 	})
 	t.Cleanup(release)
+	var told atomic.Int32 // after-error hooks of the record that test.saveFail saved
+	ts.app.OnRecordAfterCreateError("messages").BindFunc(func(e *core.RecordErrorEvent) error {
+		if e.Record.GetString("text") == "saved and failed" {
+			told.Add(1)
+		}
+		return e.Next()
+	})
 	first := dial(t, ts, uid(9))
 	first.send(map[string]any{"t": "call", "id": "hold", "m": "test.hold"})
 	time.Sleep(100 * time.Millisecond)
@@ -144,21 +164,35 @@ func TestBatchBrokenTransaction(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		c := dial(t, ts, uid(i+1))
 		m, args := "messages.send", map[string]any{"conversation": cid(1), "text": fmt.Sprintf("broken %d", i)}
-		if i == 2 {
+		switch i {
+		case 1:
+			m, args = "test.saveFail", nil
+		case 2:
 			m, args = "test.break", nil
 		}
 		c.send(map[string]any{"t": "call", "id": fmt.Sprintf("b%d", i), "m": m, "args": args})
 		cs = append(cs, c)
+		time.Sleep(20 * time.Millisecond) // in this order in the batch: the failed call before the break
 	}
 	time.Sleep(200 * time.Millisecond)
 	release()
 	for i, c := range cs {
-		if a := c.waitAck(fmt.Sprintf("b%d", i)); (a.err != nil) != (i == 2) {
+		if a := c.waitAck(fmt.Sprintf("b%d", i)); (a.err != nil) != (i == 1 || i == 2) {
 			t.Errorf("call %d: %+v", i, a.err)
 		}
 	}
-	if n := countRows(t, ts, "SELECT count(*) FROM messages WHERE text LIKE 'broken %'", nil); n != 4 {
-		t.Errorf("%d messages, want 4", n)
+	if n := countRows(t, ts, "SELECT count(*) FROM messages WHERE text LIKE 'broken %'", nil); n != 3 {
+		t.Errorf("%d messages, want 3", n)
+	}
+	if n := countRows(t, ts, "SELECT count(*) FROM messages WHERE text = 'saved and failed'", nil); n != 0 {
+		t.Errorf("the failed call left %d messages", n)
+	}
+	// The failed call saved its record twice, in the batch and alone, and each
+	// time the record's hooks hear of the failure: also in the batch, whose
+	// transaction broke after the call had been rolled back to its savepoint.
+	first.call("test.barrier", nil)
+	if n := told.Load(); n != 2 {
+		t.Errorf("%d after-error hooks for the record of the failed call, want 2", n)
 	}
 	if tm := ts.eng.Timing(false); tm.Replays != 1 {
 		t.Errorf("%d batches ran again, want 1", tm.Replays)

@@ -183,6 +183,8 @@ type Engine struct {
 
 	checkpoints *checkpointer // Options.Checkpoint; nil without
 
+	directRead, directWrite bool // Options.Direct works there (checkDirect)
+
 	// the thin record API (thin.go); thin and thinSeen are used only while holding the write connection
 	thin        map[string]*thinTable
 	thinSeen    uint64
@@ -288,6 +290,37 @@ func (e *Engine) Method(name string, fn MethodFunc) { e.methods[name] = untypedM
 // Build returns the build id sent to clients.
 func (e *Engine) Build() string { return e.opts.Build }
 
+// Direct reports, once the engine has started, whether Options.Direct is in
+// effect for both PocketBase's write connection and the engine's read
+// connections.
+func (e *Engine) Direct() bool { return e.opts.Direct && e.directRead && e.directWrite }
+
+// checkDirect finds out whether Options.Direct can work, and says so where it
+// cannot: without a driver wrapped by WrapDriver the engine would use dbx and
+// database/sql as before, and nothing would tell.
+func (e *Engine) checkDirect() {
+	if !e.opts.Direct {
+		return
+	}
+	if tx, err := e.rdb.Begin(); err == nil {
+		e.directRead = directOf(tx) != nil
+		_ = tx.Rollback()
+	}
+	_ = e.app.RunInTransaction(func(tx core.App) error {
+		_, e.directWrite = e.stmts(tx).(*directConn)
+		return nil
+	})
+	if !e.directWrite {
+		e.app.Logger().Warn("pbsync: Options.Direct has no effect on writes: PocketBase's database is not opened with a driver wrapped by WrapDriver")
+	}
+	if !e.directRead {
+		e.app.Logger().Warn("pbsync: Options.Direct has no effect on the sync loop's reads: Options.OpenRead does not use a driver wrapped by WrapDriver")
+	}
+	if !e.directRead && !e.directWrite {
+		e.opts.Direct = false // no probe for every transaction
+	}
+}
+
 // Notify wakes the sync loop (call it after writing outside PocketBase's model API).
 func (e *Engine) Notify() {
 	select {
@@ -358,6 +391,7 @@ func (e *Engine) Start() error {
 	}
 	e.pos.Store(pos)
 	e.lastPrune = time.Now()
+	e.checkDirect()
 	e.bindThin()
 	if err := e.startCheckpoints(); err != nil {
 		return fmt.Errorf("checkpoints: %w", err)

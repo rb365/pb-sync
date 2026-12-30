@@ -23,7 +23,9 @@ type level struct {
 	manys  []int    // child levels of kind Many
 	slot   int      // One level: position in the parent's ones
 
-	sqlOne, sqlMany string   // readLevel's and readByIds' statements, built at first use
+	// The level's read statements, built at first use. A level has one reader:
+	// readLevel for Root and Many, readByIds for One, so they share the two fields.
+	sqlOne, sqlMany string
 	keys            []string // for project: the names of the fields sent, as they appear in the JSON object
 }
 

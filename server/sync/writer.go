@@ -163,14 +163,16 @@ func (w *groupWriter) runBatch(batch []*callJob) {
 		}
 		return nil
 	})
+	// Whatever became of the transaction, these calls were rolled back to their
+	// savepoints, and their hooks are no longer in PocketBase's list.
+	for _, f := range failed {
+		f.run(e)
+	}
 	if err == nil {
 		for _, j := range batch {
 			j.settled = true
 		}
 		e.timing.calls(batch, &tt)
-		for _, f := range failed {
-			f.run(e)
-		}
 		return
 	}
 	e.timing.replay()

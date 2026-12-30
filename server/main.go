@@ -151,7 +151,7 @@ func main() {
 		}
 		if eng != nil {
 			log.Printf("pbsync: sync on, driver=%s mode=%s verify=%v index=%v group-commit=%d prepare=%v direct=%v thin=%v queue-calls=%d checkpoint-thread=%v loop-delay=%s raw-send=%v build=%s",
-				driverName, opts.Mode, opts.Verify, !opts.NoIndex, opts.GroupCommit, opts.PrepareStmts, opts.Direct, thinMethods, opts.QueueCalls, opts.Checkpoint, opts.LoopDelay, rawSend, eng.Build())
+				driverName, opts.Mode, opts.Verify, !opts.NoIndex, opts.GroupCommit, opts.PrepareStmts, eng.Direct(), thinMethods, opts.QueueCalls, opts.Checkpoint, opts.LoopDelay, rawSend, eng.Build())
 		} else {
 			log.Printf("pbsync: sync off (plain PocketBase)")
 		}
