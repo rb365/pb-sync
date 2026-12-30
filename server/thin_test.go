@@ -248,6 +248,7 @@ func thingsCollection(t *testing.T, app core.App) *core.Collection {
 		&core.TextField{Name: "name", Required: true, Min: 2, Max: 5},
 		&core.TextField{Name: "code", Pattern: "^[A-Z]+$"},
 		&core.TextField{Name: "auto", AutogeneratePattern: "x[0-9]{6}"},
+		&core.TextField{Name: "slug", Required: true, AutogeneratePattern: "s[0-9]{6}"},
 		&core.TextField{Name: "secret", Hidden: true},
 		&core.NumberField{Name: "count", Min: types.Pointer(-1.0), Max: types.Pointer(10.0), OnlyInt: true},
 		&core.NumberField{Name: "ratio"},
@@ -411,6 +412,14 @@ func TestThinChecks(t *testing.T) {
 		t.Errorf("refused values left %d records", n-before)
 	}
 	for name, fn := range map[string]func(c *pbsync.MethodCtx) error{
+		"blank generated text": func(c *pbsync.MethodCtx) error {
+			id, err := c.Insert("things", pbsync.Values{"name": "abc"})
+			if err != nil {
+				return nil
+			}
+			_, err = c.Update("things", id, pbsync.Values{"slug": ""})
+			return err
+		},
 		"unknown field": func(c *pbsync.MethodCtx) error {
 			_, err := c.Insert("things", pbsync.Values{"name": "abc", "nope": 1})
 			return err
@@ -556,6 +565,25 @@ func TestThinSchemaChange(t *testing.T) {
 	}
 	if err := insert(pbsync.Values{"name": "abc", "extra": "x"}); err != nil {
 		t.Errorf("after a change that was rolled back: %v", err)
+	}
+	if err := b.run(func(c *pbsync.MethodCtx) error {
+		col, err := c.App.FindCollectionByNameOrId("things")
+		if err != nil {
+			return err
+		}
+		col.Fields.RemoveByName("extra")
+		if err := c.App.Save(col); err != nil {
+			return err
+		}
+		if _, err := c.Insert("things", pbsync.Values{"name": "abc"}); err != nil {
+			return err
+		}
+		return pbsync.BadRequest("on purpose")
+	}); err == nil || err.Code != "bad_request" {
+		t.Fatalf("%+v", err)
+	}
+	if err := insert(pbsync.Values{"name": "abc", "extra": "x"}); err != nil {
+		t.Errorf("after the removal of a field was rolled back: %v", err)
 	}
 	if err := insert(pbsync.Values{"name": "abc", "extra": "x", "later": "y"}); err == nil {
 		t.Error("a field of a change that was rolled back is accepted")
