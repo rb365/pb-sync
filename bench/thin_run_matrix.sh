@@ -57,7 +57,9 @@ run() { # system cell rep scenario clients gc harness-args...
 
 for rep in ${REPS:-1 2 3}; do
   for cell in ${CELLS:-iso-s4 iso-s4-gc iso-s1-gc shared-s4 big-s1}; do
-    for sys in ${SYSTEMS:-go go-all bun bun-cp}; do
+    set -- ${SYSTEMS:-go go-all bun bun-cp}
+    for ((i = 0; i < (rep - 1) * $# / 3 % $#; i++)); do set -- "${@:2}" "$1"; done # start with another one in every round
+    for sys in "$@"; do
       r() { run "$sys" "$cell" "$rep" "$@"; }
       case "$cell" in
         iso-s4)       r s4 500 "" $ISO -connect-parallel 1 -k 32 -x 20000;;

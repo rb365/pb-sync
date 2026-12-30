@@ -40,3 +40,19 @@ login writes nothing. Causes: see origin/wip-scenarios:WIP-scenarios.md, 1 and 3
 
 The benchmark matrix measures the build of commit 05bbabd plus `--direct` on by default.
 Resume it with: `WORK=<scratch> LOCK=<machine.lock> REPS=... CELLS=... SYSTEMS=... bench/thin_run_matrix.sh`.
+
+## Time per write, burst of 20,000 (1 run each with --timing, C driver, µs per call)
+
+| | Go before | Go before, gc 32 + prepare | Go all steps | Go all steps, gc 32 | Bun | Bun gc 32 | Bun gc 32 + checkpoint thread |
+|---|---|---|---|---|---|---|---|
+| method | in "bookkeeping" | | 67 | 38 | 50 | 38 | 35 |
+| call bookkeeping | 424 (with method) | 213 (with method) | 36 | 19 | 12 | 11 | 11 |
+| commit | 144 | 52 | 68 | 24 | 131 | 64 | 18 |
+| log read | 69 | 12 | 38 | 10 | 7 | 6 | 6 |
+| apply | 63 | 34 | 28 | 19 | 23 | 19 | 17 |
+| requests | <1 | <1 | <1 | <1 | 20 | 18 | 19 |
+| send | 4 | 2 | 5 | 4 | 21 | 18 | 16 |
+| writes/s | 1,511 | 3,489 | 4,094 | 9,033 | 3,878 | 6,162 | 8,430 |
+
+(Go's loop runs beside its writer; everything in Bun is one thread. Go writes to sockets on a goroutine
+per connection, which "send" does not contain.)
