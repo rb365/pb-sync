@@ -93,7 +93,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   40 users compared were equal to a fresh load.
 
 <!-- tables -->
-## Tables measured so far (18:17 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (18:27 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -103,9 +103,9 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 | 256 MB | active users | **4,000 / 4,000** (228 (228–229) MB, 0.49 (0.45–0.53) cores); then: the server died | **4,000 / 4,000** (231 (230–232) MB, 0.64 (0.6–0.68) cores); then: the server died |  |
 | 256 MB | writes/s | **600** (91.8 MB, 0.82 cores); then: p95 over 50 ms |  |  |
 | 512 MB | idle users | **13,000+** (454 MB, 0.12 cores) |  |  |
-| 512 MB | active users | **7,000 / 6,000** (364 (326–402) MB, 0.7 (0.7–0.7) cores); then: p95 over 100 ms | **9,000** (489 MB, 1.13 cores); then: the server died |  |
+| 512 MB | active users | **7,000 / 6,000** (364 (326–402) MB, 0.7 (0.7–0.7) cores); then: p95 over 100 ms | **9,000 / 9,000** (485 (480–489) MB, 1.18 (1.13–1.23) cores); then: the server died |  |
 | 512 MB | writes/s | **1,000** (132 MB, 0.9 cores); then: p95 over 50 ms | **1,300** (152 MB, 1.3 cores); then: p95 over 50 ms |  |
-| 1024 MB | active users | **7,000** (374 MB, 0.69 cores); then: p95 over 100 ms | **11,000** (590 MB, 1.37 cores); then: p95 over 100 ms |  |
+| 1024 MB | active users | **7,000 / 7,000** (373 (372–374) MB, 0.74 (0.69–0.8) cores); then: p95 over 100 ms | **11,000** (590 MB, 1.37 cores); then: p95 over 100 ms |  |
 | 2048 MB | active users | **7,000** (373 MB, 0.75 cores); then: p95 over 100 ms | **11,000** (598 MB, 1.35 cores); then: p95 over 100 ms |  |
 | 2048 MB | writes/s |  | **1,300** (150 MB, 1.29 cores); then: p95 over 50 ms |  |
 | no limit | active users |  |  | **13,000** (708 MB, 1.79 cores); then: p95 over 100 ms |
@@ -218,8 +218,6 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 ## Jobs still to run, in order (`m` = `./real_run_matrix.sh` with SKIP=1 under the lock)
 
 ```
-m REPS=2 QUICK=1 CELLS=active STEPS=9000,11000,13000 PROFILES="1024:0,1 2048:0,1" SYSTEMS="c"
-m REPS=2 QUICK=1 CELLS=active STEPS=16000,19000 PROFILES="1024:0" SYSTEMS="bun"
 m REPS=2 QUICK=1 CELLS=active STEPS=16000,19000 PROFILES="1024:0,1" SYSTEMS="bun"
 m REPS=2 QUICK=1 CELLS=active STEPS=16000,19000 PROFILES="2048:0,1" SYSTEMS="bun"
 m REPS=2 QUICK=1 CELLS=active STEPS=3000,4000,5000 PROFILES="256:0" SYSTEMS="c-lim"
