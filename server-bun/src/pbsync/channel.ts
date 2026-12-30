@@ -13,7 +13,7 @@ export class Batch {
   private head: number[] = [];
   private body = "";
 
-  add(op: Op, ids: number[], text: string) {
+  add(op: number, ids: number[], text: string) {
     this.head.push(op, text.length, ids.length);
     for (const id of ids) this.head.push(id);
     this.body += text;

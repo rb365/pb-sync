@@ -22,6 +22,13 @@ export interface Node {
   readonly children: readonly Node[];
 }
 
+/** A tree that can be sent to another thread: collections by name. */
+export type PackedNode = Omit<Node, "table" | "children"> & { table: string; children: PackedNode[] };
+
+export const packNode = (n: Node): PackedNode => ({ ...n, table: n.table.name, children: n.children.map(packNode) });
+export const unpackNode = (n: PackedNode, tables: Map<string, Collection>): Node =>
+  ({ ...n, table: tables.get(n.table)!, children: n.children.map((c) => unpackNode(c, tables)) });
+
 type Flat<T> = { [K in keyof T]: T[K] } & {};
 type StringKeys<Rec> = { [K in keyof Rec]: Rec[K] extends string ? K : never }[keyof Rec] & string;
 /** Fields that hold one value, not JSON. */

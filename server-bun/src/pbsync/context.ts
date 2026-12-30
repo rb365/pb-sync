@@ -42,9 +42,8 @@ export class QueryCtx {
     const render = table.render.get(field);
     if (render === undefined || this.tables.get(table.name) !== (table as unknown)) throw new Error(`field: ${table.name}.${field} is not a visible field of the app`);
     this.tracker.track(table.name, field);
-    const row = this.db.rows(`SELECT ${ident(field)} FROM ${ident(table.name)} WHERE id = ?`, id)[0];
-    const value = row && Collection.decode(render, row[0]);
-    this.lookups.push({ key: lookupKey(table.name, id, field), value: row && JSON.stringify(value) });
+    const { value, json } = lookUp(this.db, table, id, field);
+    this.lookups.push({ key: lookupKey(table.name, id, field), value: json });
     return value as RecordOf<F>[K] | undefined;
   }
 
@@ -52,6 +51,14 @@ export class QueryCtx {
   queryRow<T = Row>(sql: string, ...args: (string | number | boolean | null)[]): T | null {
     return this.db.get(sql, ...args) as T | null;
   }
+}
+
+/** What QueryCtx.field reads, and its JSON; both undefined without such a row. */
+export function lookUp(db: Db, table: Collection<any>, id: string, field: string): { value: unknown; json: string | undefined } {
+  const row = db.rows(`SELECT ${ident(field)} FROM ${ident(table.name)} WHERE id = ?`, id)[0];
+  if (!row) return { value: undefined, json: undefined };
+  const value = Collection.decode(table.render.get(field)!, row[0]);
+  return { value, json: JSON.stringify(value) };
 }
 
 export const lookupKey = (table: string, id: string, field: string) => `${table}|${field}|${id}`;

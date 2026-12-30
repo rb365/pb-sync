@@ -169,7 +169,13 @@ export class Plan {
     readonly values: CondValue[][],
     /** Canonical form: subscriptions with equal keys are shared. */
     readonly key: string,
+    readonly root: Node,
   ) {}
+
+  /** The names of the collections it reads. */
+  tables(): string[] {
+    return [...new Set(this.shape.levels.map((l) => l.table.name))];
+  }
 
   /** The routing key of the root level is shape.rootRoute's prefix + this. */
   rootId(): string {
@@ -195,7 +201,7 @@ export class Planner {
       shape = new Shape(this.nextId++, root, conds, values);
       this.shapes.set(key, shape);
     }
-    return new Plan(shape, values, shape.id + JSON.stringify(values));
+    return new Plan(shape, values, shape.id + JSON.stringify(values), root);
   }
 
   /** Describes everything but the condition values, and collects those in canonical order. */

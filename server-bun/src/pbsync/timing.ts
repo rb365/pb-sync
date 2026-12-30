@@ -16,6 +16,12 @@ export class Timing {
   send = 0;
   frames = 0;
 
+  /** What the thread that runs the calls has counted. */
+  calling() {
+    const { calls, transactions, methods, bookkeeping, commit, commitMax } = this;
+    return { calls, transactions, methods, bookkeeping, commit, commitMax };
+  }
+
   report(): string {
     const n = Math.max(1, this.calls);
     const us = (ms: number) => +((ms / n) * 1000).toFixed(1);

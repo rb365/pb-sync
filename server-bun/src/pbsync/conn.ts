@@ -1,5 +1,6 @@
 import type { Login } from "./auth";
 import type { Lookup } from "./context";
+import type { Plan } from "./plan";
 import type { Member } from "./presence";
 import type { Subscription } from "./subscription";
 
@@ -26,6 +27,20 @@ export interface ConnSub {
   lookups: Lookup[];
 }
 
+/** A subscription of a client that a reader thread is at work for. */
+export interface Pending {
+  c: Conn;
+  id: string;
+  query: string;
+  args: unknown;
+  since: number | undefined;
+  /** Log position of the snapshot the query function ran in, what it looked up, and its tree. */
+  at: number;
+  lookups: Lookup[];
+  plan: Plan | null;
+  tries: number;
+}
+
 /** What one connection receives from one iteration. */
 export interface Frame { subs: string[]; acks: string[] }
 
@@ -34,6 +49,8 @@ export class Conn {
   readonly user: string;
   readonly coll: string;
   readonly subs = new Map<string, ConnSub>();
+  /** Subscriptions that wait for a reader thread. */
+  readonly pending = new Map<string, Pending>();
   joins: Map<string, Member> | null = null;
   frame: Frame | null = null;
   closed = false;

@@ -1,15 +1,15 @@
 import { afterEach } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect, type AnySchema, type Client } from "../../client/pbsync.js";
-import { app, users } from "../src/demo/app";
+import { users } from "../src/demo/app";
 import { seed } from "../src/demo/seed";
-import { method, startServer, type AppDef, type RunningServer, type ServerOptions } from "../src/pbsync";
+import { startServer, type RunningServer, type ServerOptions } from "../src/pbsync";
+import { extras, testApp, type Extra } from "./apps";
+import { uid } from "./ids";
 
-export const WS1 = "ws0000000000001", WS2 = "ws0000000000002";
-export const uid = (i: number) => "u" + String(i).padStart(14, "0");
-export const cid = (i: number) => "c" + String(i).padStart(14, "0");
+export * from "./ids";
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function until(what: string, fn: () => unknown, ms = 5000) {
@@ -35,26 +35,30 @@ export interface TestServer extends RunningServer {
   options: ServerOptions;
 }
 
-/** Workers to run every test with: PBSYNC_WORKERS=2 bun test. */
-export const WORKERS = Number(process.env.PBSYNC_WORKERS ?? 0);
+/**
+ * The threads to run every test with, for example
+ *   PBSYNC_READERS=2 PBSYNC_WRITER=1 bun test
+ * with PBSYNC_WORKERS (socket threads), PBSYNC_CHECKPOINT=1, and PBSYNC_GROUP_COMMIT=32
+ * for the tests that do not set it themselves.
+ */
+const env = (name: string) => Number(process.env["PBSYNC_" + name] ?? 0);
+export const MODE = { workers: env("WORKERS"), readers: env("READERS"), writerThread: env("WRITER") > 0, checkpointThread: env("CHECKPOINT") > 0 };
 
 /** A server in this process with the demo's data, and queries and methods of the test. */
-export async function start(extra: Partial<Pick<AppDef, "collections" | "queries" | "methods" | "presence">> = {}, opts: Partial<ServerOptions> = {},
+export async function start(extra: Extra = extras.none, opts: Partial<ServerOptions> = {},
   size: [agents: number, convs: number, msgs: number] = [5, 4, 3]): Promise<TestServer> {
   const dir = opts.dir ?? mkdtempSync(join(process.env.PBSYNC_TMP ?? tmpdir(), "pbsync-bun-"));
   if (!opts.dir) {
     seed(dir, ...size);
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   }
-  const testApp: AppDef = {
-    ...app,
-    collections: extra.collections ?? app.collections,
-    queries: { ...app.queries, ...extra.queries },
-    methods: { ...app.methods, "t.noop": method({}, () => {}), ...extra.methods },
-    presence: { ...app.presence, ...extra.presence },
+  const app = Object.entries(extras).find(([, e]) => e === extra)?.[0];
+  if (!app) throw new Error("what a test adds to the app must be one of the extras in test/apps.ts");
+  const options: ServerOptions = {
+    ...MODE, appModule: { url: new URL("./thread.ts", import.meta.url).href, app }, ...opts, dir,
+    engine: { groupCommit: env("GROUP_COMMIT"), ...opts.engine },
   };
-  const options = { workers: WORKERS, ...opts, dir };
-  const s = await startServer(testApp, options);
+  const s = await startServer(testApp(extra), options);
   let stopped = false;
   const stop = async () => {
     if (!stopped) {
@@ -68,6 +72,7 @@ export async function start(extra: Partial<Pick<AppDef, "collections" | "queries
     s.accounts.token(users, uid(n), s.db.get("SELECT tokenKey FROM users WHERE id = ?", uid(n))!.tokenKey as string, life);
   return {
     ...s, stop, dir, url, options, token,
+    get db() { return s.db; },
     client(n) {
       const c = connect<AnySchema>({ url, token: token(n) });
       cleanups.push(() => c.close());
@@ -148,6 +153,15 @@ export function watch(c: Client<AnySchema>, name: string, args: any) {
     w.states.push(s);
   });
   return w;
+}
+
+/** A file for what must be counted across threads. */
+export function logFile() {
+  const dir = mkdtempSync(join(process.env.PBSYNC_TMP ?? tmpdir(), "pbsync-log-"));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "log");
+  writeFileSync(path, "");
+  return { path, lines: () => readFileSync(path, "utf8").split("\n").slice(0, -1) };
 }
 
 /** Hides the engine's report of an error a test causes on purpose. */
