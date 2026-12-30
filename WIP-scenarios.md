@@ -101,7 +101,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
   Fixed; the run above is the only finished job it hid (looked for logs without a last line).
 
 <!-- tables -->
-## Tables measured so far (19:13 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
+## Tables measured so far (19:23 UTC; round 1 unless a range is given; `python3 results-real/table.py <name>` prints each)
 
 ### Grid: c
 
@@ -130,6 +130,7 @@ loop, 23% method transactions (most of it PocketBase's record layer), 13% socket
 
 | memory |  | 1 CPU | 2 CPUs | 4 CPUs, shared with the load |
 |---|---|---|---|---|
+| 256 MB | idle users | **7,000+** (238 MB, 0.06 cores) |  |  |
 | 256 MB | active users | **4,000 / 5,000+** (234 (229–238) MB, 0.55 (0.46–0.65) cores); then: p95 over 100 ms |  |  |
 
 ### Grid: bun
@@ -226,7 +227,6 @@ E1: `table.py e1` (long). Correctness of every run: `table.py checks`.
 ## Jobs still to run, in order (`m` = `./real_run_matrix.sh` with SKIP=1 under the lock)
 
 ```
-m LIMIT=590 REPS=2 QUICK=1 CELLS=idle STEPS=10000,12000,14000,16000,18000,19000 PROFILES="256:0" SYSTEMS="bun"
 m LIMIT=590 REPS=2 QUICK=1 CELLS=idle STEPS=11000,12000,13000,14000,15000,16000 PROFILES="512:0" SYSTEMS="c"
 m LIMIT=590 REPS=1 CELLS=idle STEPS=13000,16000,19000 PROFILES="1024:0" SYSTEMS="c bun"
 m LIMIT=590 REPS=1 CELLS=rate STEPS=1000,2000,3000,4000,5000,6000 PROFILES="512:0 512:0,1" SYSTEMS="bun-cp"
