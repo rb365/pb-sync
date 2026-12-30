@@ -66,8 +66,11 @@ func (r *realRun) expSlow() (any, error) {
 		name, arg, _ := strings.Cut(spec, ":")
 		ms, _ := strconv.Atoi(arg)
 		times := r.cfg.times
-		if name == "stalled" || name == "doc" || name == "toolarge" {
+		switch name {
+		case "stalled", "doc", "toolarge":
 			times = 1
+		case "bigload", "bigloads", "bulk", "arg1m", "logins":
+			times = min(times, 2)
 		}
 		for n := 1; n <= times; n++ {
 			fn, cleanup, err := r.event(name, ms, n)
@@ -581,19 +584,25 @@ func (r *realRun) logStep(what string, s StepResult) {
 
 // afterLimit: what people see at the limit, and whether halving the users helps.
 func (r *realRun) afterLimit(at int, hold time.Duration) map[string]any {
+	patience := time.Minute
+	if r.cfg.quick {
+		patience, hold = 20*time.Second, 5*time.Second
+	}
+	heldBack := r.back(patience)
 	h := r.measure(hold, nil)
-	r.logStep("at the limit", h)
+	r.logStep(fmt.Sprintf("at the limit (all back after %.1f s)", heldBack), h)
 	r.removeUsers(at / 2)
+	halfBack := r.back(2 * patience)
 	time.Sleep(3 * time.Second)
-	err := r.waitLive(r.users, 40*time.Second)
+	err := r.waitLive(r.users, 10*time.Second)
 	a := r.measure(10*time.Second, nil)
 	a.OK = err == nil && a.Deaths == 0 && a.Open >= int64(a.Users)*97/100 && // some are reconnecting on purpose
 		a.HealthMS >= 0 && a.HealthMS < 100
 	if err != nil {
 		a.Why = err.Error()
 	}
-	r.logStep("half the users", a)
-	return map[string]any{"held": h, "halved": a}
+	r.logStep(fmt.Sprintf("half the users (all back after %.1f s)", halfBack), a)
+	return map[string]any{"held": h, "held_back_s": heldBack, "halved": a, "halved_back_s": halfBack}
 }
 
 func (r *realRun) expIdle() (any, error) {
@@ -712,7 +721,17 @@ func (r *realRun) expRate() (any, error) {
 		}
 		time.Sleep(time.Second)
 	}
-	return map[string]any{"steps": steps}, nil
+	// does it recover with less to do?
+	time.Sleep(5 * time.Second)
+	done := make(chan struct{})
+	go func() { r.writeAt(r.cfg.steps[0], 9*time.Second); close(done) }()
+	time.Sleep(time.Second)
+	after := r.measure(8*time.Second, nil)
+	<-done
+	after.Rate = r.cfg.steps[0]
+	after.OK = after.Deliver.P95 <= 50 && after.Errors == 0 && after.Drops == 0 && after.Deaths == 0
+	r.logStep("the first rate again", after)
+	return map[string]any{"steps": steps, "after": after}, nil
 }
 
 // ---- restart: kill -9 with everybody connected ----

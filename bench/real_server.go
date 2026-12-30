@@ -212,6 +212,8 @@ type rsample struct {
 	Majflt  int64   `json:"majflt"` // pages read from the disk since the sample before
 	WAL     float64 `json:"wal"`
 	Writes  int     `json:"writes"` // acknowledged in this second
+	Other   float64 `json:"other"`  // cores used by neither the server nor the load generator
+	Steal   float64 `json:"steal"`  // cores the host took away
 }
 
 type procNow struct {
@@ -294,6 +296,23 @@ func threadDelta(a, b map[int]rthread) []rthread {
 	return out[:min(len(out), 12)]
 }
 
+// machineCPU is what all processes have used, and what the host has kept from
+// this machine, in seconds of CPU.
+func machineCPU() (busy, steal float64) {
+	b, _ := os.ReadFile("/proc/stat")
+	line, _, _ := strings.Cut(string(b), "\n")
+	for i, f := range strings.Fields(line) {
+		v, _ := strconv.ParseFloat(f, 64)
+		switch i {
+		case 1, 2, 3, 6, 7: // user, nice, system, irq, softirq
+			busy += v / clkTck
+		case 8:
+			steal = v / clkTck
+		}
+	}
+	return busy, steal
+}
+
 // watch samples the server until stop is closed.
 func (s *rserver) watch(r *realRun, stop, done chan struct{}) {
 	defer close(done)
@@ -302,6 +321,8 @@ func (s *rserver) watch(r *realRun, stop, done chan struct{}) {
 	var lastCPU float64
 	var lastFlt int64
 	lastPid, last := 0, time.Now()
+	lastBusy, lastSteal := machineCPU()
+	lastOurs := selfCPU()
 	cg := s.cgroup()
 	for n := 0; ; n++ {
 		pid := s.alive()
@@ -315,6 +336,17 @@ func (s *rserver) watch(r *realRun, stop, done chan struct{}) {
 			sm.Majflt = flt - lastFlt
 			sm.CPU = round3((cpu - lastCPU) / now.Sub(last).Seconds())
 		}
+		busy, steal := machineCPU()
+		ours := selfCPU()
+		if r.canary != nil {
+			c, _ := procCPU(r.canary.cmd.Process.Pid)
+			ours += c
+		}
+		if sec := now.Sub(last).Seconds(); sec > 0.5 && pid == lastPid {
+			sm.Other = round3(max(0, (busy-lastBusy-(ours-lastOurs))/sec-sm.CPU))
+			sm.Steal = round3((steal - lastSteal) / sec)
+		}
+		lastBusy, lastSteal, lastOurs = busy, steal, ours
 		lastCPU, lastPid, last, lastFlt = cpu, pid, now, flt
 		if cg != "" {
 			sm.Cgroup = mb(cgroupInt(cg, "memory.usage_in_bytes"))

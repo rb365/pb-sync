@@ -37,7 +37,9 @@ type realConfig struct {
 	events                           []string
 	times                            int
 	rate                             int
-	keep, noRestart                  bool
+	subs                             int
+	sparse                           bool
+	keep, quick                      bool
 }
 
 type realRun struct {
@@ -61,8 +63,9 @@ type realRun struct {
 	series   []rsample
 	errs     map[string]int
 	errNotes []string
-	killed   time.Time // restart: when
-	down     time.Time // the server is not running since; zero: it runs
+	unseen   map[string]int // messages that did not reach inboxes, and how many
+	killed   time.Time      // restart: when
+	down     time.Time      // the server is not running since; zero: it runs
 }
 
 func (r *realRun) base() string { return fmt.Sprintf("http://127.0.0.1:%d", r.cfg.port) }
@@ -249,6 +252,23 @@ func (r *realRun) checkLedger(db *sql.DB) (LedgerCheck, error) {
 	return out, nil
 }
 
+// hidden counts the missing deliveries that nobody was owed: an inbox shows
+// the last message of a conversation, by time and then by id. A message that got the
+// same millisecond as another one of its conversation, and the smaller id, is never the last.
+func (r *realRun) hidden(db *sql.DB) (n int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for m, k := range r.unseen {
+		var there int
+		_ = db.QueryRow(`SELECT count(*) FROM messages a JOIN messages b ON b.conversation = a.conversation AND b.created = a.created AND b.id > a.id
+			WHERE a.text LIKE '% ' || ? || ' %'`, m).Scan(&there)
+		if there > 0 {
+			n += int64(k)
+		}
+	}
+	return n
+}
+
 // ---- the result ----
 
 type realResult struct {
@@ -278,6 +298,7 @@ type realResult struct {
 	Canary    *CanaryStats         `json:"canary,omitempty"`
 	CanaryEnd json.RawMessage      `json:"canary_end,omitempty"`
 	Memory    map[string]float64   `json:"memory_mb"`
+	Machine   map[string]float64   `json:"machine"` // what others used of the machine: a run with much of it does not count
 	DB        map[string]float64   `json:"db"`
 	Data      any                  `json:"data"`
 	Series    []rsample            `json:"series"`
@@ -307,6 +328,9 @@ func realMain(argv []string) {
 	events := fs.String("events", "burn:50,burn:200,burn:1000,sleep:300,sleep:2000,slowlist:200", "slow: what happens, comma separated; see real_exp.go")
 	fs.IntVar(&cfg.times, "times", 5, "slow: how often each event happens")
 	fs.IntVar(&cfg.rate, "rate", 100, "restart: writes per second on top of the users' own")
+	fs.IntVar(&cfg.subs, "subs", 2, "idle: queries each user has open: 0 (only connected), 1 (the inbox) or 2")
+	fs.BoolVar(&cfg.sparse, "sparse", false, "idle: one user in each workspace, not ten; at most 1,900")
+	fs.BoolVar(&cfg.quick, "quick", false, "idle, capacity: look at what happens at the limit for a shorter time")
 	fs.BoolVar(&cfg.keep, "keep", false, "keep the run's data folder")
 	fs.Parse(argv)
 	cfg.env = strings.Fields(*env)
@@ -335,7 +359,7 @@ func realMain(argv []string) {
 }
 
 func realRunOne(cfg *realConfig) error {
-	r := &realRun{cfg: cfg, net: &netStats{}, lat: &latencies{m: map[string][]latSample{}}, errs: map[string]int{}}
+	r := &realRun{cfg: cfg, net: &netStats{}, lat: &latencies{m: map[string][]latSample{}}, errs: map[string]int{}, unseen: map[string]int{}}
 	tmpl, tokens, err := r.template()
 	if err != nil {
 		return err
@@ -418,13 +442,19 @@ func realRunOne(cfg *realConfig) error {
 	close(stop)
 	<-watched
 	r.srv.stop()
+	res.Machine = map[string]float64{}
 	res.StartsMS, res.Deaths, res.Series = r.srv.Starts, r.srv.Deaths, r.series
+	busy, stolen := 0.0, 0.0
 	for _, s := range r.series {
+		busy, stolen = busy+s.Other, stolen+s.Steal
+		res.Machine["other_cores_max"] = max(res.Machine["other_cores_max"], s.Other)
 		res.Memory["rss_peak"] = max(res.Memory["rss_peak"], s.RSS)
 		res.Memory["anon_peak"] = max(res.Memory["anon_peak"], s.Anon)
 	}
+	res.Machine["other_cores"], res.Machine["steal_cores"] = round3(busy/float64(max(1, len(r.series)))), round3(stolen/float64(max(1, len(r.series))))
+	var hidden int64
 	if db, err := sql.Open("sqlite", "file:"+dir+"/data.db"); err == nil {
-		res.DB = dbSizes(db, dir)
+		res.DB, hidden = dbSizes(db, dir), r.hidden(db)
 		l, err := r.checkLedger(db)
 		if err != nil {
 			r.logf("ledger: %v", err)
@@ -434,7 +464,7 @@ func realRunOne(cfg *realConfig) error {
 		db.Close()
 	}
 	res.Actions, res.Acked = r.actions.Load(), r.ackedAll.Load()
-	res.Deliver = map[string]int64{"expected": r.expected.Load(), "missing": r.missing.Load(), "interrupted": r.interrupted.Load(), "foreign": r.net.foreign.Load()}
+	res.Deliver = map[string]int64{"expected": r.expected.Load(), "missing": r.missing.Load(), "missing_not_owed": hidden, "interrupted": r.interrupted.Load(), "foreign": r.net.foreign.Load()}
 	res.Errors, res.ErrSample = r.errs, r.errNotes
 	res.Latency = map[string]LatencyMS{"deliver": r.lat.stats("deliver ", r.t0, time.Time{}), "ack": r.lat.stats("ack ", r.t0, time.Time{})}
 	for k := range r.lat.m {
@@ -448,8 +478,8 @@ func realRunOne(cfg *realConfig) error {
 	if err := os.WriteFile(name, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	r.logf("deliver p50 %.1f p95 %.1f p99 %.1f max %.0f ms; expected %d missing %d foreign %d; errors %d; drops %d; deaths %d; compared %v",
-		res.Latency["deliver"].P50, res.Latency["deliver"].P95, res.Latency["deliver"].P99, res.Latency["deliver"].Max, r.expected.Load(), r.missing.Load(),
+	r.logf("deliver p50 %.1f p95 %.1f p99 %.1f max %.0f ms; expected %d missing %d (%d not owed) foreign %d; errors %d; drops %d; deaths %d; compared %v",
+		res.Latency["deliver"].P50, res.Latency["deliver"].P95, res.Latency["deliver"].P99, res.Latency["deliver"].Max, r.expected.Load(), r.missing.Load(), hidden,
 		r.net.foreign.Load(), r.nErrs(), res.Net["drops"], len(r.srv.Deaths), res.Compared)
 	r.logf("wrote %s", name)
 	return nil
@@ -477,13 +507,20 @@ func dbSizes(db *sql.DB, dir string) map[string]float64 {
 // until all have their data. think: how they behave then; 0: they do nothing.
 func (r *realRun) addUsers(n int, pace int, think time.Duration, timeout time.Duration) error {
 	n = min(n, realLayout.users())
+	if r.cfg.sparse {
+		n = min(n, realLayout.Workspaces)
+	}
 	r.mu.Lock()
 	have := len(r.users)
 	r.mu.Unlock()
 	start := time.Now()
 	var fresh []*vuser
 	for i := have + 1; i <= n; i++ {
-		u := r.user(i)
+		id := i
+		if r.cfg.sparse {
+			id = (i-1)*realLayout.UsersPer + 1
+		}
+		u := r.user(id)
 		fresh = append(fresh, u)
 		r.mu.Lock()
 		r.users = append(r.users, u)
@@ -501,23 +538,47 @@ func (r *realRun) addUsers(n int, pace int, think time.Duration, timeout time.Du
 	return r.waitLive(fresh, timeout)
 }
 
+// waitLive waits until each of us has had its data at some moment. (Not all at
+// the same one: active users reconnect and navigate on purpose.)
 func (r *realRun) waitLive(us []*vuser, timeout time.Duration) error {
-	end := time.Now().Add(timeout)
-	for _, u := range us {
-		for !u.live() {
-			if time.Now().After(end) {
-				n := 0
-				for _, u := range us {
-					if !u.live() {
-						n++
-					}
-				}
-				return fmt.Errorf("%d of %d users have no data after %v", n, len(us), timeout)
+	left := append([]*vuser(nil), us...)
+	for end := time.Now().Add(timeout); ; time.Sleep(5 * time.Millisecond) {
+		n := 0
+		for _, u := range left {
+			if !u.live() {
+				left[n] = u
+				n++
 			}
-			time.Sleep(5 * time.Millisecond)
+		}
+		left = left[:n]
+		if n == 0 {
+			return nil
+		}
+		if time.Now().After(end) {
+			return fmt.Errorf("%d of %d users have no data after %v", n, len(us), timeout)
 		}
 	}
-	return nil
+}
+
+// back waits until 97 of 100 users have their data (some reconnect on
+// purpose), and returns after how many seconds; -1: not within the timeout.
+func (r *realRun) back(timeout time.Duration) float64 {
+	start := time.Now()
+	for time.Since(start) < timeout {
+		r.mu.Lock()
+		us, n := r.users, 0
+		r.mu.Unlock()
+		for _, u := range us {
+			if u.live() {
+				n++
+			}
+		}
+		if n*100 >= len(us)*97 {
+			return round3(time.Since(start).Seconds())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return -1
 }
 
 // removeUsers ends users until n are left.
@@ -571,6 +632,9 @@ func (r *realRun) finish() map[string]any {
 		c := newRclient(r.base(), r.tokens[u.n], userID(u.n), r.net)
 		c.connect()
 		for _, s := range []*rsub{u.inbox, u.items} {
+			if s == nil {
+				continue
+			}
 			fresh := &rsub{query: s.query, args: s.args}
 			if _, err := c.subWait(fresh, 20*time.Second); err != nil {
 				diffs = append(diffs, "fresh load: "+err.Error())

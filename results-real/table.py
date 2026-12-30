@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tables of the real-life scenarios: table.py e1|e2|e3|e4|e5|e6|checks [folder]"""
+"""Tables of the real-life scenarios: table.py grid|cpu|percost|e1|e2|e3|e4|e5|e6|checks|noise [folder]"""
 import glob, json, os, re, statistics as st, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -82,7 +82,8 @@ def e1():
 
 def e2():
     rows = []
-    for (s, p), ds in sorted(group(load("e2"), "sys", "profile").items(), key=lambda x: rank(x[0][0])):
+    foot = [d for d in load("e2") if not re.search(r"-(subs|sparse)\d$", d["label"])] # those: percost
+    for (s, p), ds in sorted(group(foot, "sys", "profile").items(), key=lambda x: rank(x[0][0])):
         by = {}
         for d in ds:
             for x in d["data"]["steps"]:
@@ -109,6 +110,77 @@ def e3():
                              len(d.get("deaths") or []), f'{h.get("open", "")} of {h.get("users", "")} open, p95 {num(h.get("deliver_ms", {}).get("p95", 0))}, drops {h.get("drops")}' if h else "",
                              ("yes" if a.get("ok") else "NO: " + a.get("why", "")) if a else ""])
         table("E3: " + title, ["server", "machine", "rep", "carries", "fails at", "why", "RSS MB", "cores", "p50 / p95 ms", "p95 at failure", "died", "same load afterwards", "well again with half"], rows)
+
+def last_ok(d):
+    ok = [x for x in d["data"]["steps"] if x["ok"]]
+    return ok[-1] if ok else {}
+
+def carried(d):
+    """What a run carried, "+" if its last step was still fine."""
+    s, x = d["data"]["steps"], last_ok(d)
+    return x.get("rate" if d["exp"] == "rate" else "users", 0), s[-1]["ok"]
+
+def grid():
+    """One table per server: memory by CPUs; each round's number, and what went wrong at the next step."""
+    ds = [d for d in load("e3") if d["exp"] in ("idle", "capacity", "rate")]
+    for s in sorted({d["sys"] for d in ds}, key=rank):
+        cpus = ["0", "0,1", ""]
+        rows = []
+        for mem in sorted({d["mem_mb"] for d in ds if d["sys"] == s}, key=lambda m: m or 1e9):
+            for exp, title in (("idle", "idle users"), ("capacity", "active users"), ("rate", "writes/s")):
+                r = [f"{mem} MB" if mem else "no limit", title]
+                for c in cpus:
+                    runs = sorted((d for d in ds if (d["sys"], d["mem_mb"], d["cpus"], d["exp"]) == (s, mem, c, exp)), key=lambda d: d["rep"])
+                    if not runs:
+                        r.append("")
+                        continue
+                    ns = " / ".join(f"{n:,}{'+' if more else ''}" for n, more in map(carried, runs))
+                    x = [last_ok(d) for d in runs]
+                    how = f'{cell([y.get("rss_mb") for y in x])} MB, {cell([y.get("cores") for y in x])} cores'
+                    why = "; ".join(sorted({d["data"]["steps"][-1].get("why", "") for d in runs} - {""}))
+                    r.append(f"**{ns}** ({how})" + (f"; then: {why}" if why else ""))
+                if any(r[2:]):
+                    rows.append(r)
+        table(f"Grid: {s}", ["memory", "", "1 CPU", "2 CPUs", "4 CPUs, shared with the load"], rows)
+
+def cpu():
+    """Where the CPU time goes, by thread, at the last step that was fine."""
+    rows = []
+    for d in sorted(load("e3"), key=lambda d: (d["exp"], d["mem_mb"] or 1e9, d["cpus"], rank(d["sys"]), d["rep"])):
+        x = last_ok(d)
+        if d["exp"] == "idle" or not x.get("threads"):
+            continue
+        sec = {"capacity": 12, "rate": 8}[d["exp"]]
+        rows.append([d["exp"], d["profile"], d["sys"], d["rep"], x.get("rate") or x["users"], num(x["cores"]), ", ".join(f'{t["name"]} {t["cpu_s"] / sec:.2f}' for t in x["threads"][:6]), num(x["loadgen_cores"])])
+    table("Cores by thread at the last good step", ["", "machine", "server", "rep", "users or writes/s", "cores", "threads", "load generator"], rows)
+
+def percost():
+    """What a connection, a query and a workspace cost: runs of e2 with -subs and -sparse."""
+    rows = []
+    for d in load("e2", "idle"):
+        m = re.search(r"-(subs|sparse)(\d)$", d["label"])
+        if not m:
+            continue
+        st = d["data"]["steps"]
+        base = d["series"][0]
+        for a, b in zip([None] + st, st):
+            if a:
+                rows.append([d["sys"].split("-subs")[0], "one user per workspace" if m[1] == "sparse" else "ten users per workspace", m[2], d["rep"], f'{a["users"]:,} to {b["users"]:,}',
+                             num((b["rss_mb"] - a["rss_mb"]) * 1024 / (b["users"] - a["users"])), num((b["anon_mb"] - a["anon_mb"]) * 1024 / (b["users"] - a["users"]))])
+            else:
+                rows.append([d["sys"], "one user per workspace" if m[1] == "sparse" else "ten users per workspace", m[2], d["rep"], f'0 to {b["users"]:,}',
+                             num((b["rss_mb"] - base["rss"]) * 1024 / b["users"]), num((b["anon_mb"] - base["anon"]) * 1024 / b["users"])])
+    table("Memory per user, KB", ["server", "", "queries open", "rep", "users", "RSS", "without file pages"], rows)
+
+def noise():
+    """Runs disturbed by others on the machine."""
+    rows = []
+    for part in ("e1", "e2", "e3", "e4", "e5", "e6"):
+        for d in load(part):
+            m = d.get("machine")
+            if m and (m["other_cores"] > 0.15 or m["steal_cores"] > 0.05):
+                rows.append([part, d["exp"], d["label"], d["rep"], m["other_cores"], m["other_cores_max"], m["steal_cores"]])
+    table("Others used more than 0.15 cores on average", ["", "", "run", "rep", "mean", "max", "steal"], rows)
 
 def e4():
     rows = []
@@ -143,4 +215,4 @@ def checks():
                          t(lambda d: (d.get("ledger") or {}).get("acked_missing", 0)), t(lambda d: (d.get("ledger") or {}).get("twice", 0))])
     table("Correctness", ["", "", "server", "runs", "deliveries owed", "missing", "misdirected", "owed to a connection that ended", "failed calls", "subscriptions compared", "different", "server died", "acked but lost", "applied twice"], rows)
 
-{"e1": e1, "e2": e2, "e3": e3, "e4": e4, "e5": lambda: day("e5"), "e6": lambda: day("e6"), "checks": checks}[sys.argv[1]]()
+{"e1": e1, "e2": e2, "e3": e3, "e4": e4, "e5": lambda: day("e5"), "e6": lambda: day("e6"), "checks": checks, "grid": grid, "cpu": cpu, "percost": percost, "noise": noise}[sys.argv[1]]()

@@ -9,7 +9,8 @@ that followed (section 5.12) and their cost in speed (section 5.13). Updated on
 29 December with the typed API, the generated TypeScript types and the React hooks
 (section 5.14), and with a second implementation of the server in TypeScript for Bun
 (section 5.15). Updated on 30 December with a thinner write path for the Go server
-(section 5.16) and with threads for the app's code and actions in the Bun server
+(section 5.16), tests of both servers under real-life scenarios on small machines
+(section 5.17), and threads for the app's code and actions in the Bun server
 (section 5.18). The benchmark sections otherwise describe the code as it was on
 1 December.
 
@@ -33,6 +34,8 @@ machine:
 | Against PocketBase realtime | 5 to 11 times lower latency, 10 to 20 times higher write throughput in our test app. |
 | Against Meteor (flat publications) | 3 to 4 times lower latency, 5 to 10 times higher throughput, a fifth of the memory or less. |
 | Is SQLite the bottleneck? | No. Our own code holding the single writer was. |
+| How small a machine will do? | One CPU and 512 MB carried about 7,000 active users on the Go server and 13,000 on the Bun server; 256 MB carried 4,000 and 8,000, and neither server is safe there once it is full (section 5.17). |
+| What does slow app code do to other users? | A slow method holds up every other write on both servers, because SQLite has one writer. The Go server keeps logins and new connections going meanwhile; the Bun server needs its optional threads for that (sections 5.17 and 5.18). |
 | Would the design work on Bun and TypeScript? | Yes, as an experiment (section 5.15). A thin Bun server passed the same client tests and did 2 to 3 times the writes on a third to a fifth of the CPU, without PocketBase's features and on one thread. |
 | Should we move to Turso? | Not now. Its single-writer mode is 10–20% faster than pure-Go SQLite, but the C SQLite driver is 28–40% faster, and Turso's concurrent mode breaks our change log. |
 
@@ -1010,8 +1013,8 @@ Everything ran faster than in the morning, the ratios held: about 3 times the wr
 every option, level with Bun and its checkpoint thread under group commit, behind it
 without.
 
-**On a small machine** (1 CPU, 512 MB; the cases come from the stall test, `pbsyncbench
-real`, described in `bench/README.md`)
+**On a small machine** (1 CPU, 512 MB; the cases come from the stall test of section
+5.17)
 
 | | Before | After | Re-run: before | Re-run: after |
 |---|---|---|---|---|
@@ -1044,6 +1047,215 @@ deserves a longer run first. Open items are in `BACKLOG.md` item 16.
 Scripts and data: `bench/thin_run_matrix.sh`, `results-thin/` (`python3
 results-thin/table.py final`, `steps`, `pacing`, `review`; the small-machine runs are in
 `small/` and `review-small/` and print with `python3 results-real/table.py e1 <folder>`).
+
+### 5.17 Real-life scenarios on small machines (30 December)
+
+How do the two servers behave under what real apps do, on the machines a small project
+rents: one or two CPUs and 256 MB to 2 GB of memory? Short answer: in the same memory the
+Bun server carries about twice as many active users as the Go server, neither is safe at
+256 MB once it is full, and the Go server keeps answering HTTP and new connections during
+a slow method where Bun on one thread does not (section 5.18 is what Bun can do about
+that).
+
+**Method** (`pbsyncbench real`, described in `bench/README.md`)
+
+- **The machine in the machine.** The server is confined to one or two CPUs and to a
+  memory limit (a version 1 memory cgroup, which also counts page cache). The load
+  generator runs on the other CPUs.
+- **The app.** The help desk plus an ordered list with edits, deletes and bulk adds
+  (`serve --bench-app` on both servers). 19,000 users in 1,900 workspaces, ten to a
+  workspace, each with two queries open.
+- **An active user** waits about 10 s, then sends a message, changes, adds or removes an
+  item, opens a conversation with typing, changes page, or loses its connection for up to
+  2 s. A step fits while 95% of deliveries arrive within 100 ms and nothing fails.
+- **A canary** sends a small message every 100 ms and measures to its arrival at another
+  client. Its longest delay is the stall as people see it.
+- **Go server:** the C build of commit `8675266`, before the thinner write path of section
+  5.16, with default flags unless a row says otherwise. Bun: default flags, one thread.
+- Two rounds unless noted. "19,000+" means the data set ended before a limit was found.
+  MB is the server's resident memory.
+
+**Active users that fit**
+
+| Memory | CPUs | Go | Bun |
+|---|---|---|---|
+| 256 MB | 1 | 4,000 | 8,000 |
+| 256 MB | 2 | 4,000 | 8,000 |
+| 512 MB | 1 | 6,000–7,000 | 13,000 |
+| 512 MB | 2 | 9,000 | 13,000–14,500 |
+| 1 GB | 1 | 7,000 | 19,000+ |
+| 1 GB | 2 | 11,000 | 19,000+ |
+| 2 GB | 1 | 7,000 (1 round) | 19,000+ (1 round) |
+| 2 GB | 2 | 11,000 | 19,000+ |
+| No limit, 4 CPUs shared with the load | | 13,000 (1 round) | 19,000+ (1 round) |
+
+**Connected users who do nothing** (1 CPU)
+
+| Memory | Go | Bun |
+|---|---|---|
+| 256 MB | 6,000 | 12,000+ and 19,000+ |
+| 512 MB | 13,000+ and 15,000 | 19,000+ (1 round) |
+| 1 GB | 19,000+ (1 round) | 19,000+ (1 round) |
+
+**Steady writes per second** (500 users, 95% of deliveries within 50 ms)
+
+| Machine | Go | Go, group commit | Bun | Bun, group commit |
+|---|---|---|---|---|
+| 256 MB, 1 CPU | 600 and 1,300 | 1,000 (1 round) | 3,000 | 3,000 (1 round) |
+| 512 MB, 1 CPU | 1,000 | 1,000 and 1,300 | 3,000 | 3,000 and 4,000 |
+| 512 MB, 2 CPUs | 800 and 1,300 | 2,000 | 3,000 and 4,000 | 3,500 and 4,000 |
+| 2 GB, 2 CPUs | 800 and 1,300 | 2,000 | 2,500 and 3,000 | 3,500 and 5,000+ |
+
+**What runs out, and what happens then**
+
+- **Go at 256 MB: memory.** With 5,000 active or 7,000 idle users the process is killed,
+  starts again in 0.1 s, the clients are back in 3 s and fill it again. It did not recover
+  while the users stayed. With half the users gone it recovered in 20 to 44 s in three of
+  four runs.
+- **Go at 512 MB and 1 CPU: the CPU.** Delivery time passes 100 ms at 7,000 to 9,000
+  users. With 2 CPUs memory comes first, at 11,000.
+- **Go from 1 GB: the CPU.** Latency grows, nobody is dropped, and it is fine at once when
+  half leave. More memory than 1 GB bought nothing.
+- **Bun at 256 MB: memory, and the failure is worse.** At 9,000 active users on 1 CPU it
+  did not die but stopped answering: 0 writes/s and about 2,000 disk faults per second,
+  also with half the users gone. The kernel killed it after about 4 minutes in one round
+  and 11.5 minutes in the other. Both servers hang this way at the limit: the kernel
+  throws out the program's own pages and the database's and reads them back for every
+  step.
+- **Bun at 512 MB:** 95% of deliveries pass 100 ms at 14,500 to 16,000 on 1 CPU, with
+  memory at the limit. From 1 GB no limit was found.
+- **The second CPU** takes the Go server from 7,000 to 11,000 active users where memory
+  allows, and from about 1,150 to 2,000 writes/s with group commit. Bun gains little: its
+  one thread uses 0.45 to 0.76 of a core and the second CPU mostly collects garbage.
+- **`GOMEMLIMIT` at 80% of the limit** is the most useful Go setting near a limit: one
+  kill in two active runs at 256 MB against three and four without it, and 7,000 idle
+  users without a kill (1 round).
+
+**Footprint** (512 MB, 1 CPU, 2 rounds; without a limit it is within a few MB)
+
+| | Executable | Start to first request | No users | 100 | 1,000 | 5,000 idle users | 60 s after all left |
+|---|---|---|---|---|---|---|---|
+| Go | 24.7 MB | 125 ms | 30 MB | 36 MB | 66 MB | 204 MB | 204 MB |
+| Bun | 109.6 MB | 127 ms | 34 MB | 43 MB | 58 MB | 114 MB | 105 MB |
+
+Memory per further idle user (1 round, between 1,000 and 3,000 users): a connection alone
+23 KB on Go and 2 KB on Bun; with two queries open in a workspace shared by ten users,
+35 KB and 13 KB; with two queries in a workspace of one's own, 86 KB and 78 KB. Data that
+is not shared costs both the same.
+
+**Slow things** (512 MB, 1 CPU, 3 rounds; longest stall of the canary, median and range, ms)
+
+| Event | Go | Bun |
+|---|---|---|
+| A method that takes 1 s | 1,027 (1,018–1,036) | 1,012 (1,009–1,020) |
+| 50 slow queries at once | 1,056 (1,046–1,111) | 1,015 (1,009–1,019) |
+| 100 logins at once | 7,815 (5,363–8,154) | 315 (282–457) |
+| One user opens a list of 20,000 rows | 239 (179–358) | 140 (0–208) |
+| 50 users open it at once | 1,721 (514–3,231), then killed | 511 (360–605), peak 355 MB |
+| A bulk insert of 5,000 rows | 684 (508–1,244) | 162 (0–227) |
+
+- **A slow method or query stalls everybody's writes for its full length on both
+  servers.** Meanwhile Go answers plain HTTP in 21 ms and a new connection in 70 ms; Bun on
+  one thread answers neither for about a second.
+- **The Go server was killed in all 7 runs** in which 50 users opened the large list at
+  512 MB, on about every second burst.
+
+**Causes found in the Go server**
+
+1. **Killed on 50 large lists:** three full copies of the list per connection, about
+   340 MB live for 50 times 3.4 MB. Fixed in section 5.16.
+2. **Login stall:** PocketBase checks the password on the request's goroutine, so 100
+   logins put 60 to 250 runnable goroutines on one CPU. Proven with a private build that
+   checked one password at a time: the canary's worst delay fell from 2.9 and 3.6 s to
+   0.39 and 0.13 s. Not fixed; a few lines in a login hook.
+3. **A login waits for a slow method:** PocketBase records the origin of each login,
+   which needs the single writer. Fixed for new databases in section 5.16.
+4. **No recovery at the memory limit:** described above, both servers. Proposed and not
+   tested: refuse new connections above about 85% of the limit.
+5. **Memory per idle user:** goroutine stacks 42 MB and a 4 KB read buffer per socket
+   20 MB at 5,000 users; the rest is mostly room the collector keeps.
+6. **Latency on one CPU grows from about 0.7 cores:** a collection every 3.3 s takes 180
+   to 240 ms. That this is the cause is the author's inference.
+
+**Restart** (`kill -9` with everybody connected, 512 MB, 1 CPU, 2 rounds)
+
+| | Go | Bun |
+|---|---|---|
+| 1,000 users: all back and current | 3.2 s | 2.8 s |
+| 3,000 users: all back and current | 5.9 s | 4.1 s |
+| 3,000 users: peak memory | 252 MB | 141 MB |
+
+About 400 calls were on their way each time. No acknowledged write was lost and none was
+applied twice, with and without group commit.
+
+**A normal day and a soak** (300 users, 512 MB, 1 CPU)
+
+| | Go | Bun |
+|---|---|---|
+| 10 minutes (2 rounds): delivery p95 | 2.5–2.6 ms | 1.4–1.6 ms |
+| 10 minutes: CPU used | 0.06 cores | 0.04 cores |
+| 10 minutes: memory, first to last minute | 53 to 81 MB | 66 to 109 MB |
+| 20 minutes (1 round): delivery p95, first to last minute | 2.2 to 2.7 ms | 1.6 to 1.6 ms |
+| 20 minutes: memory, first to last minute | 53 to 103 MB | 66 to 135 MB |
+
+**Memory was still rising on both servers when the soak ended.** The data grows too
+(about 38,000 call records after 20 minutes), so a leak is neither shown nor ruled out.
+This needs a run of some hours.
+
+**Correctness**
+
+- No run that reached its checks had a delivery to the wrong client, a difference in the
+  final comparison with a fresh load, or a lost or doubled acknowledged write.
+- **Two Bun runs at 256 MB never reached their checks:** they hung at the limit until the
+  timeout. Their logs are kept (`results-real/e3/*-cut-short.log`). A third ended while
+  the server hung, with 85,635 deliveries outstanding.
+- **Bun's write-rate runs missed 150 of about 31 million deliveries,** all of them the
+  known tie: two messages of one conversation in the same millisecond, and the inbox shows
+  only the last (section 7). The harness now reports these as `missing_not_owed`.
+- **Failed calls** happened only in runs pushed past the memory limit.
+
+**Limits of these numbers**
+
+- Second rounds of the active and idle cells watched the limit for a shorter time.
+- Version 1 memory cgroups do not count TCP buffers. Under version 2, which most hosts
+  use, the user counts could be somewhat lower.
+- Not run: more than 19,000 users; idle users with 2 CPUs; group commit in the idle, day
+  and soak runs.
+- The harness printed success for every run until late in the day (fixed). The author
+  searched the logs and found the one failure this had hidden, listed above.
+
+**Re-run by the reviewer** (1 CPU, 1 round, with the shorter look at the limit; "new Go"
+is the server with the thinner write path of section 5.16, default flags)
+
+| | Go | New Go | Bun |
+|---|---|---|---|
+| 256 MB: active users that fit | 4,000 | 4,000 | 8,000+ (not taken further) |
+| 256 MB: CPU with 4,000 users, cores | 0.44 | 0.34 | |
+| 512 MB: active users that fit | 7,000 | 7,000 | 13,000+ (not taken further) |
+| 512 MB: delivery p95 with 7,000 users, ms | 91 | 45 | |
+| 512 MB: CPU with 7,000 users, cores | 0.72 | 0.56 | |
+| Memory with 5,000 idle users, MB | 196 | 193 | 114 |
+| Restart with 1,000 users: all back and current, s | 3.7 | | 2.8 |
+
+- **The user counts agree with the author's.**
+- **The thinner write path does not raise them.** The Go server runs out of memory first
+  at 256 MB, and sits at the limit at 512 MB (410 MB resident with 7,000 users). It uses
+  about a fifth less CPU and halves the 95th percentile near the limit. What limits users
+  on a small machine is memory per connection (cause 5), not the write path.
+- **The hang at the memory limit is not confined to 256 MB.** With 9,000 users at 512 MB,
+  2,000 past the limit, both Go servers stopped answering without dying: thousands of disk
+  faults per second and next to no writes. The older one stayed that way for about three
+  minutes, until the run ended, with half the users gone; 43,295 deliveries were
+  outstanding at the end and a fresh load timed out. The new one was killed once near the
+  end and served again. Neither lost or doubled an acknowledged write.
+- At 256 MB both Go servers were killed at 5,000 users and were fine 4 to 5 s after half
+  the users had left.
+
+Open items are in `BACKLOG.md` item 17.
+
+Scripts and data: `bench/real_run_matrix.sh`, `results-real/` (`python3
+results-real/table.py grid`, `e1` to `e6`, `percost`, `cpu`, `checks`, `noise`; the
+reviewer's runs with the folder `results-real/review` as a second argument).
 
 ### 5.18 Threads for the app's code, and actions, in the Bun server (30 December)
 
@@ -1195,10 +1407,25 @@ results-threads/review`).
    per connection. Whether to move is a question of PocketBase's features and Go's use of
    several cores against one language end to end. No decision taken.
 
+9. **On a small machine memory per connection decides, then one CPU.** In the same
+   memory the Bun server carried about twice the active users of the Go server (section
+   5.17). The Go server's thinner write path lowered its CPU use and did not change that
+   count. A second CPU helps Go and hardly helps Bun.
+10. **Both servers fail badly at the memory limit.** They hang for minutes instead of
+    dying or shedding load. Refusing connections before the limit, and a health check
+    that restarts the server, are needed before either runs on a 256 MB machine.
+11. **Slow app code is a design matter.** With one writer, a slow method holds up every
+    other write on any engine. The answers are short methods, actions for work that
+    waits, and reads off the main thread: goroutines in Go, optional reader and writer
+    threads in Bun (section 5.18). A time limit on methods is still missing in both.
+
 ### Recommended configuration
 
 SQLite with the C driver, group commit of up to 32 calls, prepared statements. On the test
-machine: about 2,800 writes/s, 1.0 ms median delivery at 800 writes/s.
+machine: about 2,800 writes/s, 1.0 ms median delivery at 800 writes/s. Since 30 December
+prepared statements are the default, and hot methods can use the thin record API (section
+5.16). On a machine with a memory limit, set `GOMEMLIMIT` to about 80% of it (section
+5.17).
 
 ### Rule this imposes on application code
 
@@ -1234,6 +1461,13 @@ still happen.
 - Presence has tests but no benchmark, and one lock covers all rooms.
 - Prepared statements are the default since 30 December. Group commit, the checkpoint
   thread and the C driver are built and tested but not yet the defaults.
+- At its memory limit either server can hang for minutes instead of dying (section 5.17).
+  Nothing refuses connections before that point.
+- 100 logins at once stall the Go server on one CPU for several seconds: PocketBase hashes
+  passwords on the request's goroutine. Cause proven, fix not built.
+- No time limit on a method, a query or an action. A method that never returns stops all
+  writes.
+- Memory was still rising after a 20-minute soak on both servers. Not explained.
 - Single node. No failover.
 
 ### What PocketBase already gives us
@@ -1288,6 +1522,7 @@ Not planned: scaling across several servers, and a package ecosystem of our own.
 | `results-typed/` | Before and after the typed API (29 December) |
 | `server-bun/` | The server in TypeScript for Bun: engine, demo app, tests, its own README |
 | `bench/bun_run_matrix.sh`, `results-bun/` | Go against Bun (29 December); `results-bun/table.py` prints the tables |
+| `bench/real*.go`, `bench/real_run_matrix.sh`, `results-real/` | Real-life scenarios on small machines, both servers (30 December); `results-real/table.py` prints the tables |
 | `bench/thin_run_matrix.sh`, `results-thin/` | The Go server's thinner write path against the server before it and Bun (30 December); `results-thin/table.py` prints the tables |
 | `bench/threads_run_matrix.sh`, `results-threads/` | The Bun server with reader and writer threads against one thread (30 December); `results-threads/table.py` prints the tables |
 | `RESULTS.md` | Shorter results summary |

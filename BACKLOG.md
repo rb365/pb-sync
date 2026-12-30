@@ -269,6 +269,9 @@ Suggested by the comparison, for the Go server:
 
 ### 15. First findings of the stall tests (30 December)
 
+**Run again in full on 30 December:** `TEAM-REPORT.md` section 5.17 has the results and
+item 17 what they leave open. What follows is the first round, kept for the record.
+
 The bench app (`--bench-app` on both servers) and the stall test (`pbsyncbench real`, see
 `bench/README.md`) are in the repository. The numbers below come from **one round on one
 CPU with 512 MB, taken by the test's author and not re-run.** The container was replaced
@@ -347,6 +350,56 @@ everything"). Neither had been pushed. The thin write path was done again and is
 - **The comparison matrix was measured on the build of midday,** before frames shared
   large lists and before `--send-wait`. The reviewer's shorter re-run used the final
   build.
+
+### 17. Left open by the real-life scenarios (30 December)
+
+`TEAM-REPORT.md` section 5.17 has the method and the numbers. In order of how much they
+matter for running on a small machine:
+
+- **Both servers hang at the memory limit.** The kernel throws out the program's own
+  pages and the database's and reads them back for every step: thousands of disk faults
+  per second, no writes, for minutes, and the process is not killed because file pages
+  can still be reclaimed. Seen at 256 MB on both servers and at 512 MB on Go. Proposed,
+  not built: refuse new connections (HTTP 503) above about 85% of the cgroup's limit, on
+  both servers; set `GOMEMLIMIT` from the cgroup's limit at start (measured by hand: one
+  kill in two runs instead of three and four); document a health check that restarts.
+- **Memory per idle connection in the Go server** is what limits its user count: 23 KB
+  for the connection alone against 2 KB in Bun. At 5,000 users goroutine stacks take
+  42 MB (two goroutines per connection) and the socket's 4 KB read buffer 20 MB
+  (`server/sync/conn.go`, `ReadBufferSize: 4096`). Proposed, not tested: a 512-byte read
+  buffer, and dropping a subscription's cached first load after some seconds without a
+  new subscriber. The thinner write path did not change the user count (reviewer's
+  re-run: 4,000 at 256 MB and 7,000 at 512 MB before and after).
+- **100 logins at once stall the Go server for about 8 s on one CPU.** PocketBase checks
+  the password on the request's goroutine (`apis/record_auth_with_password.go`, bcrypt
+  cost 10, 80 ms). With one check at a time in a private build the canary's worst delay
+  fell from 2.9 and 3.6 s to 0.39 and 0.13 s. To build, in the server's setup:
+
+  ```go
+  sem := make(chan struct{}, max(1, runtime.GOMAXPROCS(0)-1))
+  app.OnRecordAuthWithPasswordRequest().BindFunc(func(e *core.RecordAuthWithPasswordRequestEvent) error {
+      sem <- struct{}{}; defer func() { <-sem }()
+      return e.Next()
+  })
+  ```
+
+- **Memory still rising after 20 minutes** with 300 users on both servers (Go 53 to
+  103 MB, Bun 66 to 135 MB). The data grows too: call records are kept for 24 hours. Run
+  for some hours and compare with the growth of the tables before calling it a leak.
+- **On one CPU the Go server's latency grows from about 0.7 cores:** a collection every
+  3.3 s takes 180 to 240 ms. The author's inference from a trace, not proven. `GOGC=50`
+  saved 27 MB at 256 MB and did not prevent the kill (1 run).
+- **A bulk insert of 5,000 rows** stalls the Go server for 0.5 to 1.2 s and Bun for up to
+  0.2 s.
+- **Not run:** more than 19,000 users; idle users with 2 CPUs; group commit in the idle,
+  day and soak runs and in all but one active-user cell; the thin record API, group
+  commit and the checkpoint thread of item 16 in any of these cells; version 2 memory
+  cgroups, which also count TCP buffers and are what most hosts use.
+- **Second rounds were shorter** (`-quick`), and two first-round Go runs saw other work on
+  the machine; their second rounds gave the same counts.
+- **The same-millisecond tie** (item 14, "Rows written in the same millisecond") showed
+  as 150 deliveries nobody was owed in about 31 million on Bun. The harness now reports
+  them apart (`missing_not_owed`).
 
 ### 18. Left open by the threads and actions of the Bun server (30 December)
 

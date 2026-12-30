@@ -328,6 +328,38 @@ a method of one second takes 22 ms instead of 1,009 ms.
 cd bench && WORK=/a/scratch/folder OUT=mine REPS="1 2 3" ./thin_run_matrix.sh && python3 ../results-thin/table.py mine
 ```
 
+## Real-life scenarios on small machines (30 December)
+
+Details, causes and limits: `TEAM-REPORT.md` section 5.17. The server is confined to the
+CPUs and memory named; an active user does something about every 10 s; a count fits while
+95% of deliveries arrive within 100 ms. Two rounds unless noted; "+" means no limit found
+with the 19,000 users of the data set. Go is the C build before the thinner write path.
+
+| Active users that fit | Go | Bun |
+|---|---|---|
+| 256 MB, 1 CPU | 4,000 | 8,000 |
+| 512 MB, 1 CPU | 6,000–7,000 | 13,000 |
+| 512 MB, 2 CPUs | 9,000 | 13,000–14,500 |
+| 1 GB, 1 CPU | 7,000 | 19,000+ |
+| 1 GB, 2 CPUs | 11,000 | 19,000+ |
+| 2 GB, 2 CPUs | 11,000 | 19,000+ |
+
+| | Go | Bun |
+|---|---|---|
+| Executable | 24.7 MB | 109.6 MB |
+| Memory: no users / 1,000 / 5,000 idle users | 30 / 66 / 204 MB | 34 / 58 / 114 MB |
+| Steady writes/s, 512 MB and 1 CPU, 95% within 50 ms | 1,000 | 3,000 |
+| 100 logins at once: longest stall for others | 7.8 s | 0.3 s |
+| `kill -9` with 3,000 users: all back and current | 5.9 s | 4.1 s |
+| Acknowledged writes lost or doubled by the kill | 0 | 0 |
+
+Past its memory limit either server can hang for minutes instead of dying. A re-run by the
+reviewer gave the same user counts, also for the Go server with the thinner write path.
+
+```bash
+cd bench && WORK=/a/scratch/folder OUT=/a/folder CELLS=active PROFILES="256:0 512:0" SYSTEMS="c bun" ./real_run_matrix.sh && python3 ../results-real/table.py grid /a/folder
+```
+
 ## Threads for the app's code, and actions, in the Bun server (30 December)
 
 Details and limits: `TEAM-REPORT.md` section 5.18. All off by default. One CPU, 512 MB,
