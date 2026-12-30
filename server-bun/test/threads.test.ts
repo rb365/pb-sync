@@ -127,25 +127,24 @@ test("readers: access that ends, or a value that changes, while a reader is at w
     change();
     await s.client(1).call("roles.grant", { user: uid(5), role: "x" + Math.random(), scope: WS1 }); // has the loop see it
   });
-  const sub = async (user: number) => {
+  const sub = async (user: number, conversation: number) => { // each time another one, which no reader has read yet
     const r = await s.raw(user);
-    r.send({ t: "sub", id: "a", q: "conversation", args: { conversation: cid(1) } });
+    r.send({ t: "sub", id: "a", q: "conversation", args: { conversation: cid(conversation) } });
     return r.sub("a");
   };
   for (const [i, kind] of ["resolve", "load"].entries()) {
     const user = uid(2 + i);
     on = kind;
     change = () => s.db.run("DELETE FROM roles WHERE user = ?", user);
-    expect((await sub(2 + i)).error?.code).toBe("forbidden");
+    expect((await sub(2 + i, 1 + i)).error?.code).toBe("forbidden");
     on = kind;
-    change = () => s.db.run("UPDATE conversations SET workspace = ? WHERE id = ?", "elsewhere", cid(1));
-    expect((await sub(4)).error?.code).toBe("forbidden");
-    s.db.run("UPDATE conversations SET workspace = ? WHERE id = ?", WS1, cid(1));
+    change = () => s.db.run("UPDATE conversations SET workspace = ? WHERE id = ?", "elsewhere", cid(3 + i));
+    expect((await sub(4, 3 + i)).error?.code).toBe("forbidden");
   }
   // and access that is given meanwhile
   on = "resolve";
   change = () => s.db.run("INSERT INTO roles (id, user, role, scope) VALUES ('back', ?, 'agent', ?)", uid(2), WS1);
-  expect((await sub(2)).reset).toBe(true);
+  expect((await sub(2, 1)).reset).toBe(true);
 });
 
 test("readers: a subscription is shared, read once for all who wait, and answered once", async () => {
@@ -178,7 +177,7 @@ test("readers: a client that resumes gets no ack before what it has missed", asy
   const { seq } = await a.sub("s");
   await s.client(2).call("messages.send", { conversation: cid(1), text: "missed" });
   between(s.readers!, "after", () => sleep(80));
-  for (const since of [seq, 0]) { // the ring has it; a reset
+  for (const since of [seq, 1e9]) { // the ring has it; a reset
     const b = await s.raw(1);
     b.send({ ...sub, since });
     send(b, "k" + since, "mine");
@@ -194,7 +193,7 @@ test("readers: a client that resumes gets no ack before what it has missed", asy
 });
 
 test("readers: large first data goes out in portions, and changes in between are not lost", async () => {
-  const s = await start(extras.none, { readers: 1, engine: { verify: true } }, [5, 2, 3]);
+  const s = await start(extras.none, { readers: 1, engine: { verify: true, poll: 5 } }, [5, 2, 3]);
   s.db.raw.transaction(() => {
     for (let i = 0; i < 50; i++) s.db.run("INSERT INTO messages (id, conversation, author, text, internal, created) VALUES (?, ?, ?, ?, 0, '2030')", "big" + i, cid(1), uid(1), "x".repeat(30_000));
   })();
