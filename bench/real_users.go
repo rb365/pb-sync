@@ -249,8 +249,17 @@ func (u *vuser) sub(kind string, args map[string]any, conv, ttd string) *rsub {
 func (u *vuser) open() {
 	u.inbox = u.sub("inbox", map[string]any{"workspace": u.w.id}, "", "first load")
 	u.items = u.sub("items", map[string]any{"workspace": u.w.id}, "", "first load")
-	u.c.subscribe(u.inbox)
-	u.c.subscribe(u.items)
+	if u.r.cfg.subs < 2 {
+		u.items = nil
+	}
+	if u.r.cfg.subs < 1 {
+		u.inbox = nil
+	}
+	for _, s := range []*rsub{u.inbox, u.items} {
+		if s != nil {
+			u.c.subscribe(s)
+		}
+	}
 	u.c.connect()
 }
 
@@ -258,7 +267,7 @@ func (u *vuser) open() {
 func (u *vuser) live() bool {
 	u.c.mu.Lock()
 	defer u.c.mu.Unlock()
-	return u.inbox.ready && u.items.ready
+	return u.c.ready && (u.inbox == nil || u.inbox.ready) && (u.items == nil || u.items.ready)
 }
 
 func (u *vuser) sleep(d time.Duration) bool {

@@ -37,6 +37,8 @@ type realConfig struct {
 	events                           []string
 	times                            int
 	rate                             int
+	subs                             int
+	sparse                           bool
 	keep, noRestart                  bool
 }
 
@@ -278,6 +280,7 @@ type realResult struct {
 	Canary    *CanaryStats         `json:"canary,omitempty"`
 	CanaryEnd json.RawMessage      `json:"canary_end,omitempty"`
 	Memory    map[string]float64   `json:"memory_mb"`
+	Machine   map[string]float64   `json:"machine"` // what others used of the machine: a run with much of it does not count
 	DB        map[string]float64   `json:"db"`
 	Data      any                  `json:"data"`
 	Series    []rsample            `json:"series"`
@@ -307,6 +310,8 @@ func realMain(argv []string) {
 	events := fs.String("events", "burn:50,burn:200,burn:1000,sleep:300,sleep:2000,slowlist:200", "slow: what happens, comma separated; see real_exp.go")
 	fs.IntVar(&cfg.times, "times", 5, "slow: how often each event happens")
 	fs.IntVar(&cfg.rate, "rate", 100, "restart: writes per second on top of the users' own")
+	fs.IntVar(&cfg.subs, "subs", 2, "idle: queries each user has open: 0 (only connected), 1 (the inbox) or 2")
+	fs.BoolVar(&cfg.sparse, "sparse", false, "idle: one user in each workspace, not ten; at most 1,900")
 	fs.BoolVar(&cfg.keep, "keep", false, "keep the run's data folder")
 	fs.Parse(argv)
 	cfg.env = strings.Fields(*env)
@@ -418,11 +423,16 @@ func realRunOne(cfg *realConfig) error {
 	close(stop)
 	<-watched
 	r.srv.stop()
+	res.Machine = map[string]float64{}
 	res.StartsMS, res.Deaths, res.Series = r.srv.Starts, r.srv.Deaths, r.series
+	busy, stolen := 0.0, 0.0
 	for _, s := range r.series {
+		busy, stolen = busy+s.Other, stolen+s.Steal
+		res.Machine["other_cores_max"] = max(res.Machine["other_cores_max"], s.Other)
 		res.Memory["rss_peak"] = max(res.Memory["rss_peak"], s.RSS)
 		res.Memory["anon_peak"] = max(res.Memory["anon_peak"], s.Anon)
 	}
+	res.Machine["other_cores"], res.Machine["steal_cores"] = round3(busy/float64(max(1, len(r.series)))), round3(stolen/float64(max(1, len(r.series))))
 	if db, err := sql.Open("sqlite", "file:"+dir+"/data.db"); err == nil {
 		res.DB = dbSizes(db, dir)
 		l, err := r.checkLedger(db)
@@ -477,13 +487,20 @@ func dbSizes(db *sql.DB, dir string) map[string]float64 {
 // until all have their data. think: how they behave then; 0: they do nothing.
 func (r *realRun) addUsers(n int, pace int, think time.Duration, timeout time.Duration) error {
 	n = min(n, realLayout.users())
+	if r.cfg.sparse {
+		n = min(n, realLayout.Workspaces)
+	}
 	r.mu.Lock()
 	have := len(r.users)
 	r.mu.Unlock()
 	start := time.Now()
 	var fresh []*vuser
 	for i := have + 1; i <= n; i++ {
-		u := r.user(i)
+		id := i
+		if r.cfg.sparse {
+			id = (i-1)*realLayout.UsersPer + 1
+		}
+		u := r.user(id)
 		fresh = append(fresh, u)
 		r.mu.Lock()
 		r.users = append(r.users, u)
@@ -501,23 +518,47 @@ func (r *realRun) addUsers(n int, pace int, think time.Duration, timeout time.Du
 	return r.waitLive(fresh, timeout)
 }
 
+// waitLive waits until each of us has had its data at some moment. (Not all at
+// the same one: active users reconnect and navigate on purpose.)
 func (r *realRun) waitLive(us []*vuser, timeout time.Duration) error {
-	end := time.Now().Add(timeout)
-	for _, u := range us {
-		for !u.live() {
-			if time.Now().After(end) {
-				n := 0
-				for _, u := range us {
-					if !u.live() {
-						n++
-					}
-				}
-				return fmt.Errorf("%d of %d users have no data after %v", n, len(us), timeout)
+	left := append([]*vuser(nil), us...)
+	for end := time.Now().Add(timeout); ; time.Sleep(5 * time.Millisecond) {
+		n := 0
+		for _, u := range left {
+			if !u.live() {
+				left[n] = u
+				n++
 			}
-			time.Sleep(5 * time.Millisecond)
+		}
+		left = left[:n]
+		if n == 0 {
+			return nil
+		}
+		if time.Now().After(end) {
+			return fmt.Errorf("%d of %d users have no data after %v", n, len(us), timeout)
 		}
 	}
-	return nil
+}
+
+// back waits until 97 of 100 users have their data (some reconnect on
+// purpose), and returns after how many seconds; -1: not within the timeout.
+func (r *realRun) back(timeout time.Duration) float64 {
+	start := time.Now()
+	for time.Since(start) < timeout {
+		r.mu.Lock()
+		us, n := r.users, 0
+		r.mu.Unlock()
+		for _, u := range us {
+			if u.live() {
+				n++
+			}
+		}
+		if n*100 >= len(us)*97 {
+			return round3(time.Since(start).Seconds())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return -1
 }
 
 // removeUsers ends users until n are left.
@@ -571,6 +612,9 @@ func (r *realRun) finish() map[string]any {
 		c := newRclient(r.base(), r.tokens[u.n], userID(u.n), r.net)
 		c.connect()
 		for _, s := range []*rsub{u.inbox, u.items} {
+			if s == nil {
+				continue
+			}
 			fresh := &rsub{query: s.query, args: s.args}
 			if _, err := c.subWait(fresh, 20*time.Second); err != nil {
 				diffs = append(diffs, "fresh load: "+err.Error())

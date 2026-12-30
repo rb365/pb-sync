@@ -13,10 +13,11 @@
 #          c-gc, bun-gc    --group-commit 32 (Go: and --prepare)
 #          bun-cp          --checkpoint-thread;  bun-w1: --workers 1
 #          bun-smol        BUN_OPTIONS=--smol
-#          c-lim           GOMEMLIMIT at 90% of the memory limit
+#          c-lim           GOMEMLIMIT at 80% of the memory limit
 #          any-name=path   another binary: bun-threads=/path/to/server (kind and flags from the name up to "-": SERVE="..." adds flags)
 # CELLS    slow big logins      E1, one CPU and 512 MB; slow4 big4: not pinned, no limit
 #          foot                 E2
+#          subs0 subs1 subs2 sparse0 sparse2  E2: what a connection, a query and a workspace cost
 #          idle active rate     E3, once per profile in PROFILES
 #          restart1000 restart3000 day soak   E4, E5, E6
 # PROFILES memory in MB : CPUs, for example "256:0 256:0,1 512:0"; 0 MB: no limit
@@ -45,7 +46,7 @@ run() { # system rep part profile label-suffix harness-args...
     bun-cp) flags="--checkpoint-thread";;
     bun-w1) flags="--workers 1";;
     bun-smol) env="BUN_OPTIONS=--smol";;
-    c-lim) env="GOMEMLIMIT=$((mem * 9 / 10))MiB";;
+    c-lim) env="GOMEMLIMIT=$((mem * 8 / 10))MiB";;
   esac
   case "$cpus" in 0) load=1-3;; 0,1) load=2,3;; all) load=0-3; cpus="";; *) load=1-3;; esac
   ${LOCK:+flock "$LOCK"} timeout -k 30 "${LIMIT:-900}" taskset -c "$load" "$BIN/pbsyncbench" real -kind "$kind" -server-bin "$bin" \
@@ -68,6 +69,9 @@ for rep in ${REPS:-1 2 3}; do
           big)     r e1 "$profile" "$p-big" -exp slow -users 50 -events "$BIG" -times 2;;
           logins)  r e1 "$profile" "$p-logins" -exp slow -users 50 -events logins -times 2;;
           foot)    r e2 "$profile" "$p" -exp idle -steps 0,100,1000,5000;;
+          subs0|subs1) r e2 "$profile" "$p-$cell" -exp idle -steps 1000,3000 -subs "${cell#subs}";;
+          subs2)   r e2 "$profile" "$p-$cell" -exp idle -steps 1000,3000;;
+          sparse*) r e2 "$profile" "$p-$cell" -exp idle -steps 1000,1900 -subs "${cell#sparse}" -sparse;;
           idle)    r e3 "$profile" "$p" -exp idle -steps "${STEPS:-$MIB_USERS}";;
           active)  r e3 "$profile" "$p" -exp capacity -steps "${STEPS:-$MIB_USERS}";;
           rate)    r e3 "$profile" "$p" -exp rate -users 500 -steps "${STEPS:-100,200,400,600,800,1000,1300,1600,2000,2500,3000,3500,4000,5000}";;
