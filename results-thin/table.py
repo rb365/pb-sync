@@ -3,7 +3,7 @@
 import glob, json, os, re, statistics as st, sys
 
 here = os.path.join(os.path.dirname(os.path.abspath(__file__)), sys.argv[1])
-runs, order = {}, ["go", "go-pb", "go-stmts", "go-direct", "go-thin", "go-cp", "go-queue", "go-all", "go-new", "bun", "bun-cp"]
+runs, order = {}, ["go", "go-pb", "go-stmts", "go-direct", "go-thin", "go-cp", "go-queue", "go-new", "go-new-thin", "go-all", "go-all-ld", "bun", "bun-cp"]
 for f in sorted(glob.glob(os.path.join(here, "*.json"))):
     d = json.load(open(f))
     name, cell = re.fullmatch(r"(.+?)-((?:iso|shared|big)-.*)", d["system"]).groups()

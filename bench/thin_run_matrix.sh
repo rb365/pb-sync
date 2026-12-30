@@ -11,7 +11,8 @@
 #
 # SYSTEMS: go        before                       go-pb   now, with every new option off
 #          one step, added to go-pb:              go-stmts go-direct go-thin go-cp go-queue
-#          go-all    all steps together           go-new  now, with its default flags
+#          steps added up: go-new (now, with its default flags: stmts and direct), go-new-thin,
+#          go-all (thin, checkpoint thread and queued calls too), go-all-ld (--loop-delay 1ms as well)
 #          bun bun-cp   Bun, without and with --checkpoint-thread
 # CELLS:   iso-s4 iso-s4-gc iso-s1-gc shared-s4 shared-s4-gc big-s1
 #          The -gc cells add group commit to every system.
@@ -44,7 +45,9 @@ run() { # system cell rep scenario clients gc harness-args...
     go-cp)     flags="$OFF --checkpoint-thread ${gc:+--group-commit 32 --prepare}";;
     go-queue)  flags="$OFF ${gc:+--group-commit 32 --prepare --queue-calls 16}";;
     go-all)    flags="$OFF $ALL ${gc:+--group-commit 32 --queue-calls 16}";;
-    go-new)    flags="";;
+    go-all-ld) flags="$OFF $ALL --loop-delay 1ms ${gc:+--group-commit 32 --queue-calls 16}";;
+    go-new)    flags="${gc:+--group-commit 32}";;
+    go-new-thin) flags="--thin ${gc:+--group-commit 32}";;
     bun)       bin=pbsync-server-bun; flags="${gc:+--group-commit 32}";;
     bun-cp)    bin=pbsync-server-bun; flags="--checkpoint-thread ${gc:+--group-commit 32}";;
     *) echo "unknown system $sys"; exit 2;;
